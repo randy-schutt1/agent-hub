@@ -1,0 +1,221 @@
+'use client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LOOKS, type Look } from '@/lib/looks';
+
+type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
+type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean } | null;
+type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: { status: string; result?: string } | null };
+type RAgent = { id: string; name: string; provider: Provider; persona: string; look: Look; assignments: Asg[] };
+type Free = { id: string; name: string; role: string; kind: Provider; title: string; state: string; ageSec: number; buildingName: string; town: string };
+type Bld = { id: string; name: string; town: string; district?: string; hasFolder: boolean };
+type Data = { agents: RAgent[]; freelancers: Free[]; buildings: Bld[]; providers: Provider[] };
+
+const CLI: Record<Provider, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity' };
+const H = { 'content-type': 'application/json', 'x-agent-hub': '1' };
+async function post(url: string, body: unknown) {
+  const r = await fetch(url, { method: 'POST', headers: H, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+const ago = (s: number) => s < 90 ? 'now' : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`;
+const asgState = (s: Asg) => s.live ? s.live.state : s.run?.status === 'failed' ? 'error' : 'working';
+const worst = (a: RAgent) => a.assignments.some(s => ['waiting', 'error'].includes(asgState(s))) ? 'waiting' : a.assignments.some(s => asgState(s) === 'working') ? 'working' : 'idle';
+
+function Person({ look, big }: { look: Look; big?: boolean }) {
+  return (
+    <div className={'pp' + (big ? ' big' : '')} style={{ ['--skin' as string]: look[0], ['--hair' as string]: look[1], ['--shirt' as string]: look[2], ['--pants' as string]: look[3] }}>
+      <i className="h" /><i className="f" /><i className="b" /><i className="l" />
+    </div>
+  );
+}
+
+export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, onChanged }: {
+  focus?: string | null; onClose(): void; onGoAgent(agentId: string): void; onGoBuilding(buildingId: string): void; onChanged(): void;
+}) {
+  const [data, setData] = useState<Data | null>(null);
+  const [sel, setSel] = useState<string | null>(focus ?? null);
+  const [mode, setMode] = useState<'view' | 'new' | 'edit' | 'assign' | 'retire'>('view');
+  const [err, setErr] = useState('');
+  const [msgFor, setMsgFor] = useState<string | null>(null);
+
+  const load = useCallback(() => fetch('/api/roster', { cache: 'no-store' }).then(r => r.json()).then((d: Data) => setData(d)).catch(() => { /* next tick */ }), []);
+  useEffect(() => {
+    let dead = false;
+    const tick = () => fetch('/api/roster', { cache: 'no-store' }).then(r => r.json()).then((d: Data) => { if (!dead) setData(d); }).catch(() => { /* next tick */ });
+    tick(); const t = setInterval(tick, 4000);
+    return () => { dead = true; clearInterval(t); };
+  }, []);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+
+  const agent = data?.agents.find(a => a.id === sel) ?? data?.agents[0] ?? null;
+  const act = async (body: unknown, url = '/api/roster') => {
+    setErr('');
+    try { const j = await post(url, body); await load(); onChanged(); return j; } catch (e) { setErr((e as Error).message); return null; }
+  };
+
+  return (
+    <div id="roster" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="book">
+        <div className="side">
+          <h2>ROSTER <button className="btn" onClick={() => { setMode('new'); setErr(''); }}>+ New</button></h2>
+          {data?.agents.map(a => (
+            <div key={a.id} className={'ag' + (agent?.id === a.id && mode !== 'new' ? ' sel' : '')} onClick={() => { setSel(a.id); setMode('view'); setErr(''); }}>
+              <Person look={a.look} />
+              <div>{a.name} <span className={'dot ' + worst(a)} /><small>{a.assignments.length} project{a.assignments.length === 1 ? '' : 's'} · {CLI[a.provider]}</small></div>
+            </div>
+          ))}
+          {data && !data.agents.length && <p className="empty">No named agents yet. Create one, or adopt a freelancer below.</p>}
+          <Freelancers data={data} onAdopt={async (sessionAgentId, agentId, newName) => {
+            let id = agentId;
+            if (!id) { const j = await act({ op: 'create', name: newName, provider: data?.freelancers.find(f => f.id === sessionAgentId)?.kind }); if (!j) return; id = j.agent.id; }
+            const ok = await act({ op: 'adopt', agentId: id, sessionAgentId });
+            if (ok) { setSel(id); setMode('view'); }
+          }} />
+        </div>
+        <div className="main">
+          {err && <div className="err">{err}</div>}
+          {mode === 'new' && <AgentForm providers={data?.providers ?? []} onCancel={() => setMode('view')} onSave={async v => { const j = await act({ op: 'create', ...v }); if (j) { setSel(j.agent.id); setMode('view'); } }} />}
+          {mode !== 'new' && !agent && <p className="empty big">Create your first named agent with “+ New”.</p>}
+          {mode !== 'new' && agent && (
+            <>
+              {mode === 'edit'
+                ? <AgentForm providers={data?.providers ?? []} initial={agent} onCancel={() => setMode('view')} onSave={async v => { if (await act({ op: 'update', agentId: agent.id, ...v })) setMode('view'); }} />
+                : (
+                  <div className="hero">
+                    <Person look={agent.look} big />
+                    <div><b>{agent.name.toUpperCase()}</b><p>{agent.persona || <i>No persona yet.</i>}</p><p><span className="cli">default: {CLI[agent.provider]}</span></p></div>
+                  </div>
+                )}
+              <h2>ASSIGNMENTS <button className="btn" onClick={() => setMode(mode === 'assign' ? 'view' : 'assign')}>+ Assign</button></h2>
+              {mode === 'assign' && <AssignForm agent={agent} data={data!} onCancel={() => setMode('view')} onAssign={async (buildingId, provider, task) => {
+                if (await act({ op: 'assign', agentId: agent.id, buildingId, provider, task })) setMode('view');
+              }} />}
+              {agent.assignments.length ? (
+                <table><tbody>
+                  <tr><th>PROJECT</th><th>CLI</th><th>STATUS</th><th /></tr>
+                  {agent.assignments.map(s => (
+                    <Row key={s.id} s={s} open={msgFor === s.id} onToggle={() => setMsgFor(msgFor === s.id ? null : s.id)}
+                      onSend={async text => { if (s.agentId && await act({ agentId: s.agentId, text }, '/api/message')) setMsgFor(null); }}
+                      onGo={() => (s.agentId && s.live ? onGoAgent(s.agentId) : onGoBuilding(s.buildingId))}
+                      onEnd={() => act({ op: 'end', agentId: agent.id, assignmentId: s.id })} />
+                  ))}
+                </tbody></table>
+              ) : <p className="empty">No assignments yet. “+ Assign” starts {agent.name} in a project with their persona.</p>}
+              {mode !== 'edit' && (
+                <div className="row">
+                  <button className="btn o" onClick={() => setMode('edit')}>Edit</button>
+                  <button className="btn o" onClick={() => act({ op: 'update', agentId: agent.id, look: LOOKS[(LOOKS.findIndex(l => l.join() === agent.look.join()) + 1) % LOOKS.length] })}>Change look</button>
+                  {mode === 'retire'
+                    ? <span className="confirm">Retire {agent.name}? Their sessions keep running as freelancers. <button className="btn" onClick={async () => { if (await act({ op: 'retire', agentId: agent.id })) { setSel(null); setMode('view'); } }}>Retire</button> <button className="btn o" onClick={() => setMode('view')}>Keep</button></span>
+                    : <button className="btn o" onClick={() => setMode('retire')}>Retire</button>}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <button className="x" onClick={onClose}>Esc ✕</button>
+      </div>
+    </div>
+  );
+}
+
+function Row({ s, open, onToggle, onSend, onGo, onEnd }: { s: Asg; open: boolean; onToggle(): void; onSend(t: string): void; onGo(): void; onEnd(): void }) {
+  const [text, setText] = useState('');
+  const st = asgState(s);
+  const status = s.live ? (s.live.ask && (st === 'waiting' || st === 'error') ? s.live.ask : s.live.title)
+    : s.run?.status === 'failed' ? `Couldn’t start: ${s.run.result ?? ''}` : 'Starting…';
+  const canMsg = !!s.agentId && !!s.live && s.live.canMessage;
+  return (
+    <>
+      <tr>
+        <td>{s.buildingName}<small>{s.town}{s.origin === 'adopted' ? ' · adopted' : ''}</small></td>
+        <td><span className="cli">{CLI[s.provider]}</span></td>
+        <td><span className={'dot ' + st} /> {status} {s.live && <small className="age">{ago(s.live.ageSec)}</small>}</td>
+        <td className="acts">
+          <button disabled={!canMsg} title={canMsg ? '' : s.live ? 'Reply in the Antigravity app' : 'Waiting for the session to start'} onClick={onToggle}>Message</button>
+          <button onClick={onGo}>Go</button>
+          <button onClick={onEnd}>End</button>
+        </td>
+      </tr>
+      {open && (
+        <tr className="msg"><td colSpan={4}>
+          <input autoFocus value={text} onChange={e => setText(e.target.value)} placeholder={`Message ${s.buildingName}…`}
+            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && text.trim()) onSend(text.trim()); }} />
+          <button className="btn" disabled={!text.trim()} onClick={() => onSend(text.trim())}>Send</button>
+        </td></tr>
+      )}
+    </>
+  );
+}
+
+function AgentForm({ providers, initial, onSave, onCancel }: { providers: Provider[]; initial?: RAgent; onSave(v: { name: string; provider: Provider; persona: string; look: Look }): void; onCancel(): void }) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [provider, setProvider] = useState<Provider>(initial?.provider ?? 'claude');
+  const [persona, setPersona] = useState(initial?.persona ?? '');
+  const [look, setLook] = useState<Look>(() => initial?.look ?? LOOKS[Math.floor(Math.random() * LOOKS.length)]);
+  return (
+    <div className="form" onKeyDown={e => e.stopPropagation()}>
+      <div className="hero">
+        <Person look={look} big />
+        <div className="fields">
+          <label>Name<input autoFocus value={name} maxLength={24} onChange={e => setName(e.target.value)} placeholder="e.g. Quinn" /></label>
+          <label>Default CLI<select value={provider} onChange={e => setProvider(e.target.value as Provider)}>{providers.map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select></label>
+          <button className="btn o" onClick={() => setLook(LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length])}>Change look</button>
+        </div>
+      </div>
+      <label>Persona <small>(sent as the first prompt of every new assignment)</small>
+        <textarea value={persona} maxLength={600} rows={3} onChange={e => setPersona(e.target.value)} placeholder="e.g. Careful engineer. Tests first, small PRs, explains trade-offs." /></label>
+      <div className="row"><button className="btn" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), provider, persona, look })}>{initial ? 'Save' : 'Create'}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
+    </div>
+  );
+}
+
+function AssignForm({ agent, data, onAssign, onCancel }: { agent: RAgent; data: Data; onAssign(buildingId: string, provider: Provider, task: string): void; onCancel(): void }) {
+  const [q, setQ] = useState('');
+  const [pick, setPick] = useState<string | null>(null);
+  const [provider, setProvider] = useState<Provider>(agent.provider);
+  const [task, setTask] = useState('');
+  const list = useMemo(() => {
+    const taken = new Set(agent.assignments.map(s => s.buildingId));
+    const w = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return data.buildings.filter(b => b.hasFolder && !taken.has(b.id) && w.every(x => `${b.name} ${b.town} ${b.district ?? ''}`.toLowerCase().includes(x))).slice(0, 8);
+  }, [q, data.buildings, agent.assignments]);
+  return (
+    <div className="form assign" onKeyDown={e => e.stopPropagation()}>
+      <input autoFocus value={q} onChange={e => { setQ(e.target.value); setPick(null); }} placeholder="Which project? e.g. hifdh, brightwave…" />
+      <ul>{list.map(b => <li key={b.id} className={pick === b.id ? 'sel' : ''} onClick={() => setPick(b.id)}>{b.name}<small>{b.town}{b.district ? ` · ${b.district}` : ''}</small></li>)}</ul>
+      <div className="row">
+        <label>CLI <select value={provider} onChange={e => setProvider(e.target.value as Provider)}>{data.providers.map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select></label>
+      </div>
+      <label>First task <small>(optional — otherwise {agent.name} introduces themself and waits)</small>
+        <textarea rows={2} value={task} onChange={e => setTask(e.target.value)} /></label>
+      <div className="row"><button className="btn" disabled={!pick} onClick={() => pick && onAssign(pick, provider, task)}>Assign {agent.name}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
+    </div>
+  );
+}
+
+function Freelancers({ data, onAdopt }: { data: Data | null; onAdopt(sessionAgentId: string, agentId: string | null, newName: string): void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [target, setTarget] = useState('');
+  if (!data?.freelancers.length) return null;
+  return (
+    <div className="free">
+      <b>FREELANCERS</b>
+      {data.freelancers.slice(0, 12).map(f => (
+        <div key={f.id} className="fl">
+          <div>{f.name} · {CLI[f.kind]}<small>{f.buildingName} — {f.title}</small></div>
+          {open === f.id ? (
+            <div className="row">
+              <select value={target} onChange={e => setTarget(e.target.value)}>
+                <option value="">New agent “{f.name}”</option>
+                {data.agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+              <button className="btn" onClick={() => { onAdopt(f.id, target || null, f.name.split(' ')[0]); setOpen(null); }}>Adopt</button>
+            </div>
+          ) : <button className="btn o" onClick={() => { setOpen(f.id); setTarget(''); }}>Adopt</button>}
+        </div>
+      ))}
+    </div>
+  );
+}

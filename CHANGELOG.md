@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-10
+- Shared roster: named agents with a look, default CLI and persona. One agent can work several projects at once — each assignment has its own CLI session and project context, and appears at a desk in its building under the agent's name.
+- Roster Book (R or 👥): create, edit, change look, retire; assign to a project (optional first task); message, go to or end an assignment; adopt a freelancer session.
+- A pending assignment shows “<NAME> ARRIVING” on the building's terminal.
+- Locked JSON store shared by runs and roster (`lib/server/store.ts`).
+
 ## 0.3.0 — 2026-12-10
 - Antigravity agents: recent Antigravity conversations appear in their buildings (read-only from `~/.gemini/antigravity/conversation_summaries.db` and `brain/<id>/.system_generated/logs/transcript.jsonl`).
 - Summoning terminal can start an Antigravity agent, and messages resume an Antigravity conversation via the supported Antigravity CLI (`agy -p --output-format json [--conversation <id>]`).
