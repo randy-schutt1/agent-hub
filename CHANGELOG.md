@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — 2026-12-10
+- Antigravity agents: recent Antigravity conversations appear in their buildings (read-only from `~/.gemini/antigravity/conversation_summaries.db` and `brain/<id>/.system_generated/logs/transcript.jsonl`).
+- Summoning terminal can start an Antigravity agent, and messages resume an Antigravity conversation via the supported Antigravity CLI (`agy -p --output-format json [--conversation <id>]`).
+- Clear messages when `agy` is not installed yet or needs one-time sign-in.
+
 ## 0.2.0 — 2026-12-10
 - Gemini CLI agents: Gemini sessions appear in their buildings; the summoning terminal can start a Gemini agent; messages resume a Gemini session.
 - Gemini runs use GEMINI_API_KEY from .env.local through a run-only settings override (the CLI no longer accepts Google sign-in for individual accounts).

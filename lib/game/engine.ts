@@ -479,12 +479,12 @@ async function tell(a,v){say(a.name,'…');
 }
 function summon(){
   const here=AG.filter(a=>a.loc===cur.id);
-  const go=agent=>ask('Terminal',`What should the new ${({codex:'Codex',gemini:'Gemini'})[agent]||'Claude Code'} agent work on in ${cur.name}?`,async task=>{
+  const go=agent=>ask('Terminal',`What should the new ${({codex:'Codex',gemini:'Gemini',antigravity:'Antigravity'})[agent]||'Claude Code'} agent work on in ${cur.name}?`,async task=>{
     say('Terminal','Summoning…');
     try{await api.summon(cur.id,task,agent);say('Terminal',`✨ Summoned! The new agent will take a desk here within a few seconds.`);timers.push(setTimeout(sync,4000))}
     catch(e){say('Terminal',`Couldn’t summon: ${e.message}`)}});
   say('Terminal',`SUMMONING TERMINAL — ${cur.name}. ${here.length?`${here.length} agent${here.length>1?'s':''} here.`:'Nobody here yet.'} Summon a new agent?`,[
-   {label:'Claude Code',fn:()=>go('claude')},{label:'Codex',fn:()=>go('codex')},{label:'Gemini',fn:()=>go('gemini')},{label:'Cancel',fn:closeDlg}]);
+   {label:'Claude Code',fn:()=>go('claude')},{label:'Codex',fn:()=>go('codex')},{label:'Gemini',fn:()=>go('gemini')},{label:'Antigravity',fn:()=>go('antigravity')},{label:'Cancel',fn:closeDlg}]);
 }
 function buildLot(lot){
   const t=MAP.town;

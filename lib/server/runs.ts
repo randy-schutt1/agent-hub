@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 // Runs live in ~/.agent-hub/runs.json (rewritten after every change) and each run's output in
 // ~/.agent-hub/runs/<id>.out, so nothing is lost if the dev server restarts mid-run.
 export type Run = {
-  id: string; kind: 'message' | 'summon'; agent: 'claude' | 'codex' | 'gemini'; buildingId: string; cwd: string;
+  id: string; kind: 'message' | 'summon'; agent: 'claude' | 'codex' | 'gemini' | 'antigravity'; buildingId: string; cwd: string;
   sessionId?: string; text: string; startedAt: string; pid?: number;
   status: 'running' | 'done' | 'failed'; result?: string; newSessionId?: string;
 };
@@ -46,6 +46,30 @@ function parseOutput(r: Run, raw: string): Pick<Run, 'status' | 'result' | 'newS
       return { status: 'failed', result: raw.trim().slice(-800) || 'No output.', newSessionId: r.newSessionId };
     }
   }
+  if (r.agent === 'antigravity') {
+    const lines = raw.trim().split('\n').filter(Boolean);
+    let j: Record<string, unknown> | null = null;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].trim().startsWith('{')) continue;
+      try { j = JSON.parse(lines[i]); break; } catch { /* keep scanning */ }
+    }
+    if (!j) {
+      const start = raw.indexOf('{');
+      if (start >= 0) { try { j = JSON.parse(raw.slice(start)); } catch { /* ignore */ } }
+    }
+    if (j) {
+      const cid = typeof j.conversation_id === 'string' && j.conversation_id ? j.conversation_id : r.newSessionId;
+      const st = String(j.status || '');
+      if (j.error || (st && st !== 'SUCCESS')) {
+        return { status: 'failed', result: String(j.error || `Antigravity ended with status ${st}.`).slice(0, 2000), newSessionId: cid };
+      }
+      return { status: 'done', result: String(j.response ?? '').slice(0, 2000), newSessionId: cid };
+    }
+    if (/authentication required|not authenticated|sign in/i.test(raw)) {
+      return { status: 'failed', newSessionId: r.newSessionId, result: 'Antigravity CLI needs sign-in once. Run `agy` in a terminal to authenticate, then try again.' };
+    }
+    return { status: 'failed', result: raw.trim().slice(-800) || 'No output.', newSessionId: r.newSessionId };
+  }
   const text = raw.trim();
   return { status: text ? 'done' : 'failed', result: text.slice(-2000) || 'No output.' };
 }
@@ -78,6 +102,16 @@ export async function startRun(input: Omit<Run, 'id' | 'startedAt' | 'status' | 
     const gmode = process.env.AGENT_HUB_GEMINI_APPROVAL_MODE; // optional; unset = Gemini's own default
     cmd = 'gemini';
     args = ['-p', run.text, '-o', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : ['--session-id', (run.newSessionId = randomUUID())]), ...(gmode ? ['--approval-mode', gmode] : [])];
+  } else if (run.agent === 'antigravity') {
+    const amode = process.env.AGENT_HUB_AGY_MODE; // optional; unset = agy's own default
+    const amodel = process.env.AGENT_HUB_AGY_MODEL; // optional; unset = agy's own default
+    cmd = agyBin();
+    args = [
+      '-p', run.text, '--output-format', 'json',
+      ...(run.sessionId ? ['--conversation', run.sessionId] : []),
+      ...(amode ? ['--mode', amode] : []),
+      ...(amodel ? ['--model', amodel] : []),
+    ];
   } else {
     const last = path.join(OUT, run.id + '.last');
     cmd = 'codex';
@@ -86,7 +120,16 @@ export async function startRun(input: Omit<Run, 'id' | 'startedAt' | 'status' | 
   const child = spawn(cmd, args, { cwd: run.cwd, detached: true, stdio: ['ignore', fd, fd], env: run.agent === 'gemini' ? await geminiEnv() : process.env });
   fs.closeSync(fd);
   run.pid = child.pid;
-  child.on('error', async e => { const runs = await load(); const r = runs.find(x => x.id === run.id); if (r) { r.status = 'failed'; r.result = String(e.message); await save(runs); } });
+  child.on('error', async (e: NodeJS.ErrnoException) => {
+    const runs = await load(); const r = runs.find(x => x.id === run.id);
+    if (r) {
+      r.status = 'failed';
+      r.result = (run.agent === 'antigravity' && e.code === 'ENOENT')
+        ? 'Antigravity CLI (agy) is not installed. Install it with: curl -fsSL https://antigravity.google/cli/install.sh | bash'
+        : String(e.message);
+      await save(runs);
+    }
+  });
   child.unref();
   const runs = await load(); runs.push(run); await save(runs);
   return run;
@@ -104,6 +147,12 @@ async function geminiEnv(): Promise<NodeJS.ProcessEnv> {
   await fsp.mkdir(DIR, { recursive: true });
   await fsp.writeFile(file, JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } } }));
   return { ...process.env, GEMINI_CLI_SYSTEM_SETTINGS_PATH: file };
+}
+
+function agyBin(): string {
+  if (process.env.AGENT_HUB_AGY_BIN) return process.env.AGENT_HUB_AGY_BIN;
+  const local = path.join(os.homedir(), '.local/bin/agy');
+  return fs.existsSync(local) ? local : 'agy';
 }
 
 /** For Codex runs the final message is written to a side file; prefer it when present. */

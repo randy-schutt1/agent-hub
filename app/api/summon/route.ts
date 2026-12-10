@@ -14,7 +14,8 @@ export async function POST(req: Request) {
   const folder = bd.folders.map(f => path.join(os.homedir(), f)).find(f => !f.endsWith('-') && fs.existsSync(f));
   if (!folder) return Response.json({ error: `${bd.name} has no project folder on this Mac yet.` }, { status: 400 });
   try {
-    const run = await startRun({ kind: 'summon', agent: agent === 'codex' || agent === 'gemini' ? agent : 'claude', buildingId: bd.id, cwd: folder, text: String(task) });
+    const kind = agent === 'codex' || agent === 'gemini' || agent === 'antigravity' ? agent : 'claude';
+    const run = await startRun({ kind: 'summon', agent: kind, buildingId: bd.id, cwd: folder, text: String(task) });
     return Response.json({ run });
   } catch (e) { return Response.json({ error: (e as Error).message }, { status: 500 }); }
 }
