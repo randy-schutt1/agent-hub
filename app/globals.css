@@ -16,7 +16,7 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 #dlg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(780px,94vw);background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35);padding:12px 20px 14px;display:none;font-size:28px;color:#404050;text-shadow:2px 2px 0 #d4d4cc}
 #dlg.on{display:block}
 #dName{font-family:var(--font-pixel);font-size:13px;color:#3d6ab0;margin-bottom:2px;text-shadow:none}
-#dText{min-height:58px;line-height:1.05;max-height:40vh;overflow:auto}
+#dText{min-height:58px;line-height:1.05;max-height:40vh;overflow:auto;white-space:pre-wrap;user-select:text}
 #dOpts{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px}
 #dOpts button{font-size:22px;padding:0 4px;text-align:left}
 #dOpts button.sel:before{content:"▶ ";color:#404050}
@@ -74,6 +74,9 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 #roster td.acts button{font-family:var(--font-pixel);font-size:10px;text-decoration:underline;color:#3d6ab0;margin-left:6px}
 #roster td.acts button:disabled{color:#bbb;text-decoration:none;cursor:default}
 #roster tr.msg td{border-top:0;display:flex;gap:8px}
+#roster td.failed{color:#b03030}
+#roster tr.reader td{border-top:0}
+#roster tr.reader pre{white-space:pre-wrap;font:inherit;font-size:19px;line-height:1.15;max-height:42vh;overflow:auto;background:#fff;border:3px solid #2a2a3a;border-radius:6px;padding:6px 10px;user-select:text}
 #roster input,#roster textarea,#roster select{font:inherit;font-size:21px;border:3px solid #2a2a3a;border-radius:6px;padding:3px 8px;background:#fff;user-select:text;width:100%}
 #roster select{width:auto}
 #roster label{display:block;font-size:19px;margin:6px 0}

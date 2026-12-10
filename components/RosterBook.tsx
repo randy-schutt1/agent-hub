@@ -1,10 +1,12 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LOOKS, type Look } from '@/lib/looks';
+import { modelLabel } from '@/lib/models';
 
 type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
-type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean } | null;
-type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: { status: string; result?: string } | null };
+type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean; model: string | null } | null;
+type AsgRun = { id: string; kind: 'message' | 'summon'; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; startedAt: string };
+type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null };
 type RAgent = { id: string; name: string; provider: Provider; persona: string; look: Look; assignments: Asg[] };
 type Free = { id: string; name: string; role: string; kind: Provider; title: string; state: string; ageSec: number; buildingName: string; town: string };
 type Bld = { id: string; name: string; town: string; district?: string; hasFolder: boolean };
@@ -19,7 +21,9 @@ async function post(url: string, body: unknown) {
   return j;
 }
 const ago = (s: number) => s < 90 ? 'now' : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`;
-const asgState = (s: Asg) => s.live ? s.live.state : s.run?.status === 'failed' ? 'error' : 'working';
+// the latest run decides first: a failed run stays Failed until a newer one starts
+const asgState = (s: Asg) => s.run?.status === 'running' ? 'working' : s.run?.status === 'failed' ? 'error' : s.live ? s.live.state : 'working';
+
 const worst = (a: RAgent) => a.assignments.some(s => ['waiting', 'error'].includes(asgState(s))) ? 'waiting' : a.assignments.some(s => asgState(s) === 'working') ? 'working' : 'idle';
 
 function Person({ look, big }: { look: Look; big?: boolean }) {
@@ -93,7 +97,7 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
               }} />}
               {agent.assignments.length ? (
                 <table><tbody>
-                  <tr><th>PROJECT</th><th>CLI</th><th>STATUS</th><th /></tr>
+                  <tr><th>PROJECT</th><th>PLATFORM · MODEL</th><th>STATUS</th><th /></tr>
                   {agent.assignments.map(s => (
                     <Row key={s.id} s={s} open={msgFor === s.id} onToggle={() => setMsgFor(msgFor === s.id ? null : s.id)}
                       onSend={async text => { if (s.agentId && await act({ agentId: s.agentId, text }, '/api/message')) setMsgFor(null); }}
@@ -122,22 +126,34 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
 
 function Row({ s, open, onToggle, onSend, onGo, onEnd }: { s: Asg; open: boolean; onToggle(): void; onSend(t: string): void; onGo(): void; onEnd(): void }) {
   const [text, setText] = useState('');
+  const [reading, setReading] = useState<string | null>(null);
   const st = asgState(s);
-  const status = s.live ? (s.live.ask && (st === 'waiting' || st === 'error') ? s.live.ask : s.live.title)
-    : s.run?.status === 'failed' ? `Couldn’t start: ${s.run.result ?? ''}` : 'Starting…';
+  const failed = s.run?.status === 'failed';
+  const status = failed ? `Failed: ${s.run!.result || 'no error message'}`
+    : s.run?.status === 'running' ? (s.run.kind === 'message' ? 'Working on your message…' : 'Starting…')
+    : s.live ? (s.live.ask && (st === 'waiting' || st === 'error') ? s.live.ask : s.live.title) : 'Starting…';
   const canMsg = !!s.agentId && !!s.live && s.live.canMessage;
+  const read = async () => {
+    if (reading !== null) return setReading(null);
+    if (failed || !s.agentId) return setReading(s.run?.result || 'Nothing yet.');
+    setReading('…');
+    const r = await fetch(`/api/reply?agentId=${encodeURIComponent(s.agentId)}`, { headers: H, cache: 'no-store' }).then(x => x.json()).catch(() => ({}));
+    setReading(r.text || s.run?.result || r.error || 'Nothing yet.');
+  };
   return (
     <>
       <tr>
         <td>{s.buildingName}<small>{s.town}{s.origin === 'adopted' ? ' · adopted' : ''}</small></td>
-        <td><span className="cli">{CLI[s.provider]}</span></td>
-        <td><span className={'dot ' + st} /> {status} {s.live && <small className="age">{ago(s.live.ageSec)}</small>}</td>
+        <td><span className="cli">{CLI[s.provider]}</span><small>{modelLabel(s.run, s.live?.model)}</small></td>
+        <td className={failed ? 'failed' : ''}><span className={'dot ' + st} /> {status} {s.live && <small className="age">{ago(s.live.ageSec)}</small>}</td>
         <td className="acts">
+          <button disabled={!s.live && !s.run} onClick={read}>{reading !== null ? 'Close' : failed ? 'Error' : 'Read'}</button>
           <button disabled={!canMsg} title={canMsg ? '' : s.live ? 'Reply in the Antigravity app' : 'Waiting for the session to start'} onClick={onToggle}>Message</button>
           <button onClick={onGo}>Go</button>
           <button onClick={onEnd}>End</button>
         </td>
       </tr>
+      {reading !== null && <tr className="reader"><td colSpan={4}><pre>{reading}</pre></td></tr>}
       {open && (
         <tr className="msg"><td colSpan={4}>
           <input autoFocus value={text} onChange={e => setText(e.target.value)} placeholder={`Message ${s.buildingName}…`}

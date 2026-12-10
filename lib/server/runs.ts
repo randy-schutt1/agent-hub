@@ -15,6 +15,8 @@ export type Run = {
   id: string; kind: 'message' | 'summon'; agent: 'claude' | 'codex' | 'gemini' | 'antigravity'; buildingId: string; cwd: string;
   sessionId?: string; text: string; startedAt: string; pid?: number;
   status: 'running' | 'done' | 'failed'; result?: string; newSessionId?: string;
+  /** the model Agent Hub asked the CLI for (unset = the CLI's own default); the session confirms what actually ran */
+  model?: string;
   /** message runs only: the exact agent (provider + session) the message was sent to */
   agentId?: string;
   /** summon runs that start a roster assignment */
@@ -22,6 +24,7 @@ export type Run = {
 };
 export type NewRun = Omit<Run, 'id' | 'startedAt' | 'status' | 'pid'>;
 
+const RESULT_MAX = 8000;   // characters of a reply kept on the run (enough for a full report)
 const KEEP = 200;          // newest finished runs kept in runs.json (running runs are never trimmed)
 const START_GRACE = 15e3;  // a run with no pid after this long never started
 
@@ -38,11 +41,12 @@ const patchRun = (id: string, fn: (r: Run) => void) => withRuns(runs => { const 
 export const readRunsSnapshot = () => readJson(RUNS);
 
 /* ---------- output parsing ---------- */
-function parseOutput(r: Run, raw: string): Pick<Run, 'status' | 'result' | 'newSessionId'> {
+function parseOutput(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'result' | 'newSessionId'> {
+  if (r.agent === 'codex') return parseCodexOutput(raw, last, r.newSessionId);
   if (r.agent === 'claude') {
     try {
       const j = JSON.parse(raw.trim().split('\n').filter(Boolean).pop() || '{}');
-      return { status: j.is_error ? 'failed' : 'done', result: String(j.result ?? '').slice(0, 2000), newSessionId: j.session_id };
+      return { status: j.is_error ? 'failed' : 'done', result: String(j.result ?? '').slice(0, RESULT_MAX), newSessionId: j.session_id };
     } catch { return { status: 'failed', result: raw.slice(-800) || 'No output.' }; }
   }
   if (r.agent === 'gemini') {
@@ -50,7 +54,7 @@ function parseOutput(r: Run, raw: string): Pick<Run, 'status' | 'result' | 'newS
     try {
       const j = JSON.parse(raw.slice(start));
       if (j.error) return { status: 'failed', result: String(j.error.message || JSON.stringify(j.error)).slice(0, 2000), newSessionId: j.session_id ?? r.newSessionId };
-      return { status: 'done', result: String(j.response ?? '').slice(0, 2000), newSessionId: j.session_id ?? r.newSessionId };
+      return { status: 'done', result: String(j.response ?? '').slice(0, RESULT_MAX), newSessionId: j.session_id ?? r.newSessionId };
     } catch {
       if (/IneligibleTierError/.test(raw)) return { status: 'failed', newSessionId: r.newSessionId, result: 'Gemini refused your Google sign-in for the CLI (Google moved free accounts to Antigravity). Add GEMINI_API_KEY to .env.local — see AGENTS.md.' };
       if (/not running in a trusted directory/.test(raw)) return { status: 'failed', newSessionId: r.newSessionId, result: 'Gemini doesn’t trust this folder yet. Open Gemini once in it and choose “Trust folder”, then try again.' };
@@ -75,7 +79,7 @@ function parseOutput(r: Run, raw: string): Pick<Run, 'status' | 'result' | 'newS
       if (j.error || (st && st !== 'SUCCESS')) {
         return { status: 'failed', result: String(j.error || `Antigravity ended with status ${st}.`).slice(0, 2000), newSessionId: cid };
       }
-      return { status: 'done', result: String(j.response ?? '').slice(0, 2000), newSessionId: cid };
+      return { status: 'done', result: String(j.response ?? '').slice(0, RESULT_MAX), newSessionId: cid };
     }
     if (/authentication required|not authenticated|sign in/i.test(raw)) {
       return { status: 'failed', newSessionId: r.newSessionId, result: 'Antigravity CLI needs sign-in once. Run `agy` in a terminal to authenticate, then try again.' };
@@ -83,7 +87,51 @@ function parseOutput(r: Run, raw: string): Pick<Run, 'status' | 'result' | 'newS
     return { status: 'failed', result: raw.trim().slice(-800) || 'No output.', newSessionId: r.newSessionId };
   }
   const text = raw.trim();
-  return { status: text ? 'done' : 'failed', result: text.slice(-2000) || 'No output.' };
+  return { status: text ? 'done' : 'failed', result: text.slice(-RESULT_MAX) || 'No output.' };
+}
+
+/**
+ * Codex runs with --json: stdout is one event per line (thread.started, turn.completed, turn.failed,
+ * error, item.completed …) and stderr carries log lines such as "ERROR: {…}". Both go to the .out file.
+ * A run is done only when Codex finished a turn with an answer; an error event, a failed turn, or
+ * no final answer at all is a failure — non-empty output on its own proves nothing.
+ */
+export function parseCodexOutput(raw: string, last = '', prevSessionId?: string): Pick<Run, 'status' | 'result' | 'newSessionId'> {
+  let sessionId = prevSessionId, answer = '', failure = '', completed = false;
+  for (const line of raw.split('\n')) {
+    const t = line.trim();
+    if (t.startsWith('{')) {
+      let e: { type?: string; thread_id?: string; message?: string; error?: { message?: string }; item?: { type?: string; text?: string } };
+      try { e = JSON.parse(t); } catch { continue; }
+      if (e.type === 'thread.started' && e.thread_id) sessionId = e.thread_id;
+      else if (e.type === 'turn.started') { completed = false; failure = ''; }
+      else if (e.type === 'turn.completed') { completed = true; failure = ''; }
+      else if (e.type === 'turn.failed') { completed = false; failure = e.error?.message || failure || 'The turn failed.'; }
+      else if (e.type === 'error' && e.message) failure = e.message;
+      else if (e.type === 'item.completed' && e.item?.type === 'agent_message' && e.item.text) answer = e.item.text;
+    } else {
+      const m = /^ERROR:\s*(.+)$/.exec(t); // stderr log line (also what Codex prints without --json)
+      if (m && !/^rmcp::|transport/i.test(m[1])) failure = m[1];
+    }
+  }
+  const final = (last.trim() || answer.trim());
+  if (completed && final && !failure) return { status: 'done', result: final.slice(0, RESULT_MAX), newSessionId: sessionId };
+  if (final && !failure && !raw.includes('"type":"turn.')) return { status: 'done', result: final.slice(0, RESULT_MAX), newSessionId: sessionId }; // no event stream (older output)
+  return { status: 'failed', result: codexError(failure) || 'Codex finished without a final answer.', newSessionId: sessionId };
+}
+
+/** Turn Codex's raw error (often a JSON API error inside a string) into one readable line. */
+function codexError(msg: string): string {
+  if (!msg) return '';
+  let text = msg, code = '';
+  try {
+    const j = JSON.parse(msg);
+    text = j?.error?.message || j?.message || msg; code = j?.error?.code || '';
+  } catch { /* plain text */ }
+  if (code === 'model_not_found' || /model is not supported|model_not_found/.test(text)) {
+    text += ' Set AGENT_HUB_CODEX_MODEL in .env.local to a model your account can use.';
+  }
+  return text.slice(0, RESULT_MAX);
 }
 
 /* ---------- reconcile + start ---------- */
@@ -97,8 +145,8 @@ export async function listRuns(): Promise<Run[]> {
         continue;
       }
       if (alive(r.pid)) continue;
-      const raw = (r.agent === 'codex' && await codexLast(r.id)) || await fsp.readFile(path.join(OUT, r.id + '.out'), 'utf8').catch(() => '');
-      Object.assign(r, parseOutput(r, raw));
+      const raw = await fsp.readFile(path.join(OUT, r.id + '.out'), 'utf8').catch(() => '');
+      Object.assign(r, parseOutput(r, raw, r.agent === 'codex' ? await codexLast(r.id) : ''));
     }
     return runs.map(r => ({ ...r }));
   });
@@ -121,12 +169,24 @@ async function command(run: Run): Promise<{ cmd: string; args: string[]; env: No
   }
   if (run.agent === 'antigravity') {
     const amode = process.env.AGENT_HUB_AGY_MODE, amodel = process.env.AGENT_HUB_AGY_MODEL; // optional
+    if (amodel) run.model = amodel;
     return { cmd: agyBin(), env: process.env,
       args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--conversation', run.sessionId] : []), ...(amode ? ['--mode', amode] : []), ...(amodel ? ['--model', amodel] : [])] };
   }
+  // Codex: Agent Hub's own model and sandbox (.env.local) go on the command line, so ~/.codex/config.toml is never edited.
   const last = path.join(OUT, run.id + '.last');
+  const cmodel = process.env.AGENT_HUB_CODEX_MODEL?.trim(), csandbox = codexSandbox();
+  if (cmodel) run.model = cmodel;
+  const opts = ['--json', '--skip-git-repo-check', '-o', last, ...(cmodel ? ['-m', cmodel] : []), ...(csandbox ? ['-c', `sandbox_mode="${csandbox}"`] : [])];
   return { cmd: bin('codex', 'AGENT_HUB_CODEX_BIN'), env: process.env,
-    args: run.sessionId ? ['exec', 'resume', '--skip-git-repo-check', '-o', last, run.sessionId, run.text] : ['exec', '--skip-git-repo-check', '-o', last, run.text] };
+    args: run.sessionId ? ['exec', 'resume', ...opts, run.sessionId, run.text] : ['exec', ...opts, run.text] };
+}
+
+const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
+function codexSandbox() {
+  const v = process.env.AGENT_HUB_CODEX_SANDBOX?.trim();
+  if (v && !SANDBOXES.includes(v)) throw new Error(`AGENT_HUB_CODEX_SANDBOX must be one of ${SANDBOXES.join(', ')}.`);
+  return v || '';
 }
 
 function spawnError(run: Run, e: NodeJS.ErrnoException) {

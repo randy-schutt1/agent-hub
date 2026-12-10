@@ -6,7 +6,7 @@ import {
   PROVIDERS, RosterError, adoptSession, attachRun, bindAssignments, createAgent, decorate, dropAssignment, endAssignment,
   personaPrompt, reserveAssignment, retireAgent, updateAgent, withRoster,
 } from '@/lib/server/roster';
-import { agentKey, type Provider } from '@/lib/attribution';
+import { agentKey, runTarget, type Provider } from '@/lib/attribution';
 import { TOWNS, allBuildings } from '@/lib/towns';
 
 const TOWN = Object.fromEntries(TOWNS.map(t => [t.id, t.short]));
@@ -26,11 +26,12 @@ export async function GET(req: Request) {
       assignments: a.assignments.filter(s => !s.endedAt).map(s => {
         const key = s.sessionId ? agentKey(s.provider, s.sessionId) : undefined;
         const liveAgent = key ? byId.get(key) : undefined;
-        const run = s.runId ? runs.find(r => r.id === s.runId) : undefined;
+        // the assignment's latest run: its summon, or the newest message sent to its session
+        const run = [...runs].reverse().find(r => r.id === s.runId || (!!key && runTarget(r) === key));
         return {
           ...s, ...place(s.buildingId), agentId: key,
-          live: liveAgent ? { state: liveAgent.state, title: liveAgent.title, last: liveAgent.last, ask: liveAgent.ask, ageSec: liveAgent.ageSec, canMessage: liveAgent.canMessage !== false } : null,
-          run: run && !s.sessionId ? { status: run.status, result: run.result } : null,
+          live: liveAgent ? { state: liveAgent.state, title: liveAgent.title, last: liveAgent.last, ask: liveAgent.ask, ageSec: liveAgent.ageSec, canMessage: liveAgent.canMessage !== false, model: liveAgent.model ?? null } : null,
+          run: run ? { id: run.id, kind: run.kind, status: run.status, result: run.result, model: run.model ?? null, startedAt: run.startedAt } : null,
         };
       }),
     })),
