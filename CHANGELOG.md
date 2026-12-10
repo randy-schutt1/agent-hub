@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-12-10
+- Codex model setting for Agent Hub only: `AGENT_HUB_CODEX_MODEL` (and optional `AGENT_HUB_CODEX_SANDBOX`) in `.env.local` are passed to `codex exec` and `codex exec resume`; `~/.codex/config.toml` is not touched.
+- Fix: a Codex run whose request failed (e.g. the model is refused for a ChatGPT account) or that ended without a final answer is now Failed with Codex's error, not Done. Codex runs use `--json`, and the session id comes from `thread.started`.
+- A Codex session whose last turn failed shows as stuck, with the error, in the world and the Roster Book.
+- Roster Book: each assignment shows its platform and model, labelled “requested” until the session confirms which model actually ran; a failed run shows “Failed: <error>”; “Read” opens the full last reply.
+- In the world: the agent's dialog title shows the model; “Last thing I said” shows the full reply (new `/api/reply`).
+
 ## 0.4.0 — 2026-12-10
 - Shared roster: named agents with a look, default CLI and persona. One agent can work several projects at once — each assignment has its own CLI session and project context, and appears at a desk in its building under the agent's name.
 - Roster Book (R or 👥): create, edit, change look, retire; assign to a project (optional first task); message, go to or end an assignment; adopt a freelancer session.

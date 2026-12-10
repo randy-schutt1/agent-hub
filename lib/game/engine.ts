@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const cv=$('cv'), where=$('where'), bell=$('bell'), banner=$('banner'), toastEl=$('toast'), hint=$('hint'), dlg=$('dlg'), dName=$('dName'), dText=$('dText'), dIn=$('dIn'), dOpts=$('dOpts'), dMore=$('dMore'), map=$('map'), mapCv=$('mapCv'), bA=$('bA'), bB=$('bB'), bikeBtn=$('bikeBtn');
 const ac=new AbortController(), on=(el,ev,fn)=>el.addEventListener(ev,fn,{signal:ac.signal});
 const timers=[];let raf=0;
-const api=opts.api; // { getAgents(): Promise<{agents,runs}>, send(agentId,text), summon(buildingId,task,agent) }
+const api=opts.api; // { getAgents(): Promise<{agents,runs}>, send(agentId,text), summon(buildingId,task,agent), reply(agentId): Promise<{text,model}> }
 
 /* ================= setup ================= */
 const TS=16;let SC=3;
@@ -133,7 +133,7 @@ function applyAgents(list,runs,roster){
       const p=prev.get(s.id);const L=s.look||LOOKS[strHash(s.id)%LOOKS.length]; // roster agents keep their own look
       const a=p||{id:s.id,moving:false,dir:'down',wt:Math.random()*300,step:0,prog:0};
       Object.assign(a,{skin:L[0],hair:L[1],shirt:L[2],pants:L[3],rosterId:s.rosterId||null});
-      Object.assign(a,{name:s.name,role:s.role,kind:s.kind,loc:bid,state:s.state,ask:s.ask,title:s.title,last:s.last,lastTool:s.lastTool,cwd:s.cwd,ageSec:s.ageSec,canMessage:s.canMessage!==false,overflow:byB[bid].length-MAX_DESKS});
+      Object.assign(a,{name:s.name,role:s.role,kind:s.kind,loc:bid,state:s.state,ask:s.ask,title:s.title,last:s.last,lastTool:s.lastTool,cwd:s.cwd,ageSec:s.ageSec,canMessage:s.canMessage!==false,model:s.model||null,overflow:byB[bid].length-MAX_DESKS});
       if(!(p&&p.loc===bid&&p.slot!=null)){let k=0;while(used.has(k))k++;a.slot=k;used.add(k);a.x=null}
       const [sx,sy]=SLOTS[a.slot];a.sx=sx;a.sy=sy-1;
       if(a.x==null){a.x=a.sx;a.y=a.sy;a.px=a.x*TS;a.py=a.y*TS;a.moving=false}
@@ -144,7 +144,7 @@ function applyAgents(list,runs,roster){
   // finished runs → a toast with the reply
   const prevRuns=new Map(RUNS.map(r=>[r.id,r]));
   runs.forEach(r=>{const o=prevRuns.get(r.id);if(!firstSync&&o&&o.status==='running'&&r.status!=='running'){const l=locById(r.buildingId);const who=next.find(a=>a.id===runTarget(r));
-    toast(`${r.status==='done'?'✅':'⚠️'} ${r.kind==='summon'?'New agent':`${who?who.name:'Reply'}`} at ${l?.name}: ${String(r.result||'').slice(0,90)}`,who||null,who?null:l)}});
+    toast(`${r.status==='done'?'✅':'⚠️'} ${r.kind==='summon'?'New agent':`${who?who.name:'Reply'}`} at ${l?.name}${r.status==='done'?'':' failed'}: ${String(r.result||'').slice(0,r.status==='done'?90:160)}`,who||null,who?null:l)}});
   RUNS=runs;AG=next;firstSync=false;
   if(scene!=='world'&&cur){IG=interior(cur)}
   refreshHud();
@@ -351,7 +351,8 @@ function say(name,text,opts){
   dlgOn=true;dlg.classList.add('on');dName.textContent=name;dIn.style.display='none';dIn.blur();
   dOptsArr=opts||[];dSel=0;dOpts.innerHTML='';dMore.style.display='none';
   dFull=text;let i=0;clearInterval(dTyping);dText.textContent='';
-  dTyping=setInterval(()=>{dText.textContent=dFull.slice(0,i+=2);if(i>=dFull.length){clearInterval(dTyping);dTyping=null;showOpts()}},16);
+  const step=Math.max(2,Math.ceil(dFull.length/120)); // long reports type out in ~2 s
+  dTyping=setInterval(()=>{dText.textContent=dFull.slice(0,i+=step);if(i>=dFull.length){clearInterval(dTyping);dTyping=null;showOpts()}},16);
 }
 function showOpts(){
   if(inputCb)return;
@@ -470,16 +471,20 @@ function townSign(s){
 function signInfo(l){const xs=AG.filter(a=>a.loc===l.id);const pend=pendingAt(l.id).length;
   say(l.name+(l.district?` · ${l.district}`:''),(xs.length?xs.map(a=>`${a.name} — ${stateWord(a)}`).join(' · '):'Nobody works here yet. Go in and use the terminal to summon an agent.')+(pend?` · ${pend} new agent${pend>1?'s':''} on the way`:''))}
 const stateWord=a=>({working:'working',waiting:'needs you',idle:'free',error:'stuck',paused:'paused'})[a.state];
+// the model: what Agent Hub asked for while a run is going, then what the session confirmed
+const modelTag=a=>{const r=runFor(a);return r?(r.model?` · ${r.model} (requested)`:''):a.model?` · ${a.model}`:''};
+async function readLast(a){say(a.name,'…');const r=await api.reply(a.id).catch(()=>null);
+  say(a.name,(r&&r.text)||a.last||'Nothing yet.',[{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])}
 function talkTo(a){
   const run=runFor(a);
   const head=run?`I’m on it — working on your message: “${run.text.slice(0,80)}”`
     :(a.state==='waiting'||a.state==='error')?a.ask
     :a.state==='working'?`Working on: ${a.title}${a.lastTool?` (using ${a.lastTool})`:''}.`
     :(a.last||a.title);
-  say(`${a.name} · ${a.role}`,head,[
+  say(`${a.name} · ${a.role}${modelTag(a)}`,head,[
     a.canMessage===false?{label:'Reply in Antigravity',fn:()=>say(a.name,'This conversation lives in the Antigravity app — open it there to reply. Agents you summon here can be messaged from Agent Hub.')}:
     {label:a.state==='waiting'||a.state==='error'?'Answer':'Send a message',fn:()=>ask(a.name,a.state==='waiting'||a.state==='error'?a.ask:`What should I do next? (${a.role} will pick it up in the background)`,v=>tell(a,v))},
-    {label:'Status?',fn:()=>say(a.name,`${a.title}. Last update ${ago(a.ageSec)}. Folder: ${a.cwd.replace(/^\/Users\/[^/]+/,'~')}`,[{label:'Last thing I said',fn:()=>say(a.name,a.last||'Nothing yet.',[{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},
+    {label:'Status?',fn:()=>say(a.name,`${a.title}. Last update ${ago(a.ageSec)}. Folder: ${a.cwd.replace(/^\/Users\/[^/]+/,'~')}`,[{label:'Last thing I said',fn:()=>readLast(a)},{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},
     ...(a.rosterId?[{label:'Open in roster',fn:()=>{closeDlg();opts.onRoster(a.rosterId)}}]:[]),
     {label:'Bye',fn:closeDlg}]);
 }

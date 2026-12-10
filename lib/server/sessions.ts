@@ -17,7 +17,12 @@ export type AgentInfo = {
   lastTool?: string; updatedAt: string; ageSec: number;
   /** false when the session can't be resumed from here (Antigravity desktop-app conversations) */
   canMessage?: boolean;
+  /** the model the session itself recorded for its latest turn that finished without an error */
+  model?: string;
+  /** the full last reply; only returned by listAgents({ full: true }) */
+  lastFull?: string;
 };
+const FULL_MAX = 20_000;
 
 const HOME = os.homedir();
 const WINDOW_H = Number(process.env.AGENT_HUB_WINDOW_HOURS || 72);
@@ -84,6 +89,7 @@ async function parseClaude(file: string, mtime: number): Promise<AgentInfo | nul
   const last = msgs[msgs.length - 1];
   const lastAsst = [...msgs].reverse().find(e => e.type === 'assistant' && textOf(e.message!.content).trim());
   const lastText = lastAsst ? textOf(lastAsst.message!.content) : '';
+  const model = ([...msgs].reverse().find(e => e.type === 'assistant' && !e.isApiErrorMessage && (e.message as { model?: string })?.model && (e.message as { model?: string }).model !== '<synthetic>')?.message as { model?: string } | undefined)?.model;
   const lastTool = [...msgs].reverse().map(e => e.type === 'assistant' ? toolOf(e.message!.content) : undefined).find(Boolean);
   const ageSec = (Date.now() - mtime) / 1000;
   let state: AgentState = 'idle', ask: string | undefined;
@@ -104,7 +110,7 @@ async function parseClaude(file: string, mtime: number): Promise<AgentInfo | nul
   return {
     id: 'cc:' + sessionId, sessionId, kind: 'claude', name: nameFor(sessionId), role: 'Claude Code', cwd,
     buildingId: buildingFor(cwd), state, ask, title: clip(title || 'Claude Code session', 90),
-    last: clip(lastText, 260), lastTool, updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
+    last: clip(lastText, 260), lastFull: lastText.slice(0, FULL_MAX), lastTool, model, updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
   };
 }
 
@@ -140,17 +146,42 @@ async function parseCodex(file: string, mtime: number): Promise<AgentInfo | null
   const lastStart = events.map(p => p.type).lastIndexOf('task_started');
   const lastDone = events.map(p => p.type).lastIndexOf('task_complete');
   const lastMsg = (events.filter(p => p.type === 'task_complete').pop()?.last_agent_message as string) || (events.filter(p => p.type === 'agent_message').pop()?.message as string) || '';
+  const { model, failure } = codexTurns([...head, ...tail]);
   const ageSec = (Date.now() - mtime) / 1000;
   let state: AgentState = 'idle', ask: string | undefined;
   if (lastStart > lastDone && ageSec < 300) state = 'working';
+  else if (lastDone > lastStart && failure) { state = 'error'; ask = clip(`My last turn failed: ${failure}`, 400); }
   else if (ageSec < 12 * 3600 && lastMsg.trim().endsWith('?')) { state = 'waiting'; ask = clip(lastMsg.slice(-400), 220); }
   return {
     id: 'cx:' + sessionId, sessionId, kind: 'codex', name: nameFor(sessionId), role: 'Codex', cwd,
     buildingId: buildingFor(cwd), state, ask, title: clip(firstUser || 'Codex session', 90), last: clip(lastMsg, 260),
+    lastFull: lastMsg.slice(0, FULL_MAX), model,
     updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
   };
 }
 
+
+/**
+ * Which model really ran: each turn's turn_context names the model it asked for, and its task_complete
+ * says whether it failed. Only a turn that finished without an error confirms its model.
+ */
+export function codexTurns(entries: CEntry[]): { model?: string; failure?: string } {
+  const asked = new Map<string, string>();
+  let model: string | undefined, failure: string | undefined;
+  for (const e of entries) {
+    const p = e.payload || {};
+    if (e.type === 'turn_context' && typeof p.model === 'string') asked.set(String(p.turn_id), p.model);
+    if (e.type === 'event_msg' && p.type === 'task_complete') {
+      const err = p.error as { message?: string } | undefined;
+      if (err) failure = readableError(err.message || 'unknown error');
+      else { failure = undefined; model = asked.get(String(p.turn_id)) ?? model; }
+    }
+  }
+  return { model, failure };
+}
+function readableError(msg: string) {
+  try { const j = JSON.parse(msg); return String(j?.error?.message || j?.message || msg); } catch { return msg; }
+}
 
 /* ---------- Gemini CLI ---------- */
 // Chats live in ~/.gemini/tmp/<project>/chats/session-*.jsonl; <project>/.project_root holds the folder.
@@ -194,7 +225,7 @@ async function parseGemini(file: string, mtime: number, cwd: string): Promise<Ag
   return {
     id: 'gm:' + sessionId, sessionId, kind: 'gemini', name: nameFor(sessionId), role: 'Gemini', cwd,
     buildingId: buildingFor(cwd), state, ask, title: clip(summary || textOf(firstUser?.content) || 'Gemini session', 90),
-    last: clip(lastText, 260), updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
+    last: clip(lastText, 260), lastFull: lastText.slice(0, FULL_MAX), updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
   };
 }
 
@@ -254,7 +285,7 @@ async function antigravityAgent(src: AgSource): Promise<AgentInfo | null> {
   return {
     id: 'ag:' + src.id, sessionId: src.id, kind: 'antigravity', name: nameFor(src.id), role: 'Antigravity', cwd: src.cwd,
     buildingId: buildingFor(src.cwd), state, ask, title: clip(title || 'Antigravity session', 90),
-    last: clip(lastText, 260), lastTool, updatedAt: new Date(src.mtime).toISOString(), ageSec: Math.round(ageSec), canMessage: src.canMessage,
+    last: clip(lastText, 260), lastFull: lastText.slice(0, FULL_MAX), lastTool, updatedAt: new Date(src.mtime).toISOString(), ageSec: Math.round(ageSec), canMessage: src.canMessage,
   };
 }
 
@@ -320,7 +351,7 @@ async function antigravityAgents(since: number): Promise<AgentInfo[]> {
   return [...cli, ...app.filter(a => !seen.has(a.id))];
 }
 
-export async function listAgents(): Promise<AgentInfo[]> {
+export async function listAgents(opts: { full?: boolean } = {}): Promise<AgentInfo[]> {
   const since = Date.now() - WINDOW_H * 3600e3;
   const [cc, cx, gm, agy] = await Promise.all([claudeAgents(since), codexAgents(since), geminiAgents(since), antigravityAgents(since)]);
   const all = [...cc, ...cx, ...gm, ...agy].sort((x, y) => x.ageSec - y.ageSec);
@@ -332,5 +363,6 @@ export async function listAgents(): Promise<AgentInfo[]> {
     ag.name = taken.has(NAMES[i]) ? `${NAMES[i]} ${ag.sessionId.slice(0, 3)}` : NAMES[i];
     taken.add(ag.name);
   }
+  if (!opts.full) for (const ag of all) delete ag.lastFull; // polled every few seconds: keep it small
   return all;
 }
