@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Hub — 3 mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Crimson+Pro:wght@400;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:Inter,system-ui,sans-serif;font-size:14px;overflow:hidden}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,textarea,select{font:inherit;color:inherit}
+.mono{font-family:'JetBrains Mono',monospace}
+
+/* ---------- switcher ---------- */
+#switch{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:100;display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(20,20,20,.88);backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#switch button{color:#bbb;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:500}
+#switch button.on{background:#fff;color:#111}
+.view{position:fixed;inset:0;display:none}
+.view.on{display:flex}
+@keyframes pulse{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes slidein{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+/* =====================================================
+   A — FORGE WALL  (dark, gold, Cinzel)
+   ===================================================== */
+#A{background:radial-gradient(ellipse at top,#1b1813 0%,#0c0b09 60%);color:#e9e2cf;flex-direction:column}
+#A header{display:flex;align-items:center;gap:18px;padding:18px 28px;border-bottom:1px solid #2a251c}
+#A h1{font-family:Cinzel,serif;font-size:20px;letter-spacing:.18em;color:#d4af6a;font-weight:700}
+#A .stat{font-family:'JetBrains Mono';font-size:12px;color:#9c937e}
+#A .stat b{color:#e9e2cf;font-weight:500}
+#A .grow{flex:1}
+#A .body{flex:1;display:flex;min-height:0}
+#A main{flex:1;overflow:auto;padding:22px 28px 90px}
+#A .lane{font-family:Cinzel;font-size:12px;letter-spacing:.2em;color:#d4af6a;margin:0 0 10px}
+#A .needs{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;margin-bottom:26px}
+#A .need{border:1px solid #d4af6a;background:linear-gradient(180deg,#2a2316,#17140f);border-radius:10px;padding:14px}
+#A .need .q{font-family:'Crimson Pro',serif;font-size:17px;line-height:1.35;margin:6px 0 10px}
+#A .need .row{display:flex;gap:6px}
+#A .need input{flex:1;background:#0e0c09;border:1px solid #3a3224;border-radius:6px;padding:7px 10px;outline:none}
+#A .btn{background:#d4af6a;color:#16130d;border-radius:6px;padding:7px 12px;font-weight:600;font-size:12px}
+#A .btn.ghost{background:transparent;border:1px solid #3a3224;color:#cfc6af}
+#A .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+#A .tile{background:#15130f;border:1px solid #2a251c;border-radius:10px;padding:14px;cursor:pointer;transition:.15s}
+#A .tile:hover{border-color:#6b5a36;transform:translateY(-1px)}
+#A .tile.sel{border-color:#d4af6a}
+#A .t-top{display:flex;align-items:center;gap:8px}
+#A .dot{width:8px;height:8px;border-radius:50%;flex:none}
+#A .working .dot{background:#5cb98a;color:#5cb98a;animation:pulse 1.6s infinite}
+#A .waiting .dot{background:#d4af6a;color:#d4af6a;animation:pulse 1.2s infinite}
+#A .idle .dot{background:#4a4538}
+#A .error .dot{background:#d46680}
+#A .name{font-weight:600;font-size:14px}
+#A .proj{font-size:11px;color:#8a826e;margin-top:2px}
+#A .tool{font-family:'JetBrains Mono';font-size:11px;color:#b9ae92;margin:10px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#A .spark{display:flex;align-items:flex-end;gap:2px;height:26px}
+#A .spark i{flex:1;background:#3b3324;border-radius:1px}
+#A .working .spark i{background:#5a7a5e}
+#A .t-foot{display:flex;justify-content:space-between;font-family:'JetBrains Mono';font-size:10.5px;color:#7a7262;margin-top:8px}
+#A aside.stream{width:320px;border-left:1px solid #2a251c;display:flex;flex-direction:column}
+#A aside .lane{padding:18px 18px 0}
+#A #aStream{flex:1;overflow:hidden;padding:8px 18px 90px;font-family:'JetBrains Mono';font-size:11px}
+#A .ev{padding:7px 0;border-bottom:1px dashed #241f17;animation:slidein .3s}
+#A .ev .who{color:#d4af6a}
+#A .ev .t{color:#5f584a;float:right}
+#A .drawer{position:absolute;top:0;right:0;bottom:0;width:440px;background:#12100c;border-left:1px solid #d4af6a;transform:translateX(100%);transition:.25s;display:flex;flex-direction:column;z-index:5}
+#A .drawer.open{transform:none}
+#A .drawer header{padding:16px 18px}
+#A .drawer h2{font-family:Cinzel;font-size:15px;letter-spacing:.1em;color:#d4af6a}
+#A .msgs{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+#A .m{max-width:85%;padding:9px 12px;border-radius:10px;line-height:1.45;font-size:13.5px}
+#A .m.ag{background:#1e1a13;border:1px solid #2e281d;align-self:flex-start;font-family:'Crimson Pro';font-size:15.5px}
+#A .m.me{background:#d4af6a;color:#16130d;align-self:flex-end}
+#A .m.sys{align-self:stretch;max-width:none;font-family:'JetBrains Mono';font-size:11px;color:#8a826e;background:transparent;border-left:2px solid #3a3224;border-radius:0;padding:2px 10px}
+#A .comp{display:flex;gap:6px;padding:12px 18px 80px;border-top:1px solid #2a251c}
+#A .comp input{flex:1;background:#0c0b09;border:1px solid #3a3224;border-radius:6px;padding:9px 11px;outline:none}
+#A .ctl{display:flex;gap:6px;padding:0 18px 10px}
+
+/* =====================================================
+   B — INBOX  (light, teal, BrightWave)
+   ===================================================== */
+#B{background:#f5f8f8;color:#14232b}
+#B .col1{width:290px;background:#fff;border-right:1px solid #e2ebeb;display:flex;flex-direction:column}
+#B .brand{padding:18px 18px 12px;display:flex;align-items:center;gap:10px}
+#B .logo{width:28px;height:28px;border-radius:8px;background:#0f8f80;color:#fff;display:grid;place-items:center;font-weight:700}
+#B .brand b{font-size:16px}
+#B .search{margin:0 14px 8px;background:#f1f5f5;border-radius:8px;padding:8px 10px;color:#7d8f94;font-size:13px}
+#B .grp{font-size:11px;font-weight:600;color:#7d8f94;text-transform:uppercase;letter-spacing:.06em;padding:14px 18px 6px}
+#B .item{display:flex;gap:10px;padding:10px 14px;margin:0 6px;border-radius:10px;cursor:pointer}
+#B .item:hover{background:#f3f7f7}
+#B .item.sel{background:#e6f4f2}
+#B .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px;flex:none;position:relative}
+#B .av .s{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;border:2px solid #fff}
+#B .item .n{font-weight:600;font-size:13.5px;display:flex;justify-content:space-between}
+#B .item .n span{font-weight:400;font-size:11px;color:#97a6aa}
+#B .item .p{font-size:12.5px;color:#5d7177;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+#B .badge{background:#0f8f80;color:#fff;font-size:10px;font-weight:700;border-radius:999px;padding:1px 6px;margin-left:6px}
+#B .col2{flex:1;display:flex;flex-direction:column;min-width:0}
+#B .th{padding:14px 22px;background:#fff;border-bottom:1px solid #e2ebeb;display:flex;align-items:center;gap:12px}
+#B .th .sub{font-size:12px;color:#7d8f94}
+#B .pill{font-size:11px;font-weight:600;border-radius:999px;padding:3px 9px}
+#B .thread{flex:1;overflow:auto;padding:22px 22px 10px;display:flex;flex-direction:column;gap:12px}
+#B .b{max-width:68%;padding:10px 14px;border-radius:14px;line-height:1.5}
+#B .b.ag{background:#fff;border:1px solid #e2ebeb;align-self:flex-start;border-bottom-left-radius:4px}
+#B .b.me{background:#0f8f80;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+#B .toolcard{align-self:flex-start;max-width:68%;background:#f0f6f6;border:1px dashed #c6dcdc;border-radius:10px;padding:8px 12px;font-size:12px;color:#4f666c}
+#B .toolcard b{color:#14232b}
+#B .approve{align-self:flex-start;max-width:68%;background:#fff;border:1.5px solid #0f8f80;border-radius:12px;padding:12px 14px}
+#B .approve .row{display:flex;gap:8px;margin-top:10px}
+#B .tb{background:#0f8f80;color:#fff;border-radius:8px;padding:7px 14px;font-weight:600;font-size:13px}
+#B .tb.o{background:#fff;color:#0f8f80;border:1px solid #bfe0dc}
+#B .composer{padding:12px 22px 80px;background:#f5f8f8}
+#B .quick{display:flex;gap:6px;margin-bottom:8px}
+#B .quick button{font-size:12px;background:#fff;border:1px solid #dbe7e7;border-radius:999px;padding:4px 11px;color:#3d565c}
+#B .cbox{display:flex;gap:8px;background:#fff;border:1px solid #d3e3e3;border-radius:12px;padding:6px 6px 6px 14px}
+#B .cbox input{flex:1;border:0;outline:none;background:none}
+#B .col3{width:300px;background:#fff;border-left:1px solid #e2ebeb;padding:20px 18px;overflow:auto}
+#B .col3 h4{font-size:11px;font-weight:600;color:#7d8f94;text-transform:uppercase;letter-spacing:.06em;margin:18px 0 10px}
+#B .col3 h4:first-child{margin-top:0}
+#B .step{display:flex;gap:10px;align-items:flex-start;padding:6px 0}
+#B .num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+#B .num.done{background:#0f8f80;color:#fff}
+#B .num.now{background:#fff;border:2px solid #0f8f80;color:#0f8f80}
+#B .num.todo{background:#eef3f3;color:#97a6aa}
+#B .kv{display:flex;justify-content:space-between;font-size:13px;padding:5px 0;color:#4f666c}
+#B .kv b{color:#14232b;font-weight:600}
+#B .file{font-family:'JetBrains Mono';font-size:11.5px;color:#3d565c;padding:3px 0}
+
+/* =====================================================
+   C — BOARD  (warm paper, ink, rust)
+   ===================================================== */
+#C{background:#f3efe6;color:#1d1b17;flex-direction:column}
+#C header{display:flex;align-items:center;gap:16px;padding:18px 26px 12px}
+#C h1{font-family:'JetBrains Mono';font-size:15px;font-weight:500;letter-spacing:.02em}
+#C h1 span{color:#c4553a}
+#C .new{flex:1;display:flex;gap:8px;max-width:640px;margin-left:auto;background:#fffdf8;border:1.5px solid #1d1b17;border-radius:8px;padding:5px 5px 5px 12px}
+#C .new input{flex:1;border:0;outline:none;background:none}
+#C .new select{border:0;background:#efe9dc;border-radius:5px;padding:4px 6px;font-size:12px}
+#C .go{background:#1d1b17;color:#f3efe6;border-radius:5px;padding:6px 12px;font-weight:600;font-size:12px}
+#C .cols{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:6px 26px 10px;min-height:0}
+#C .colm{background:#ebe5d8;border-radius:10px;padding:10px;display:flex;flex-direction:column;min-height:0}
+#C .colm.over{outline:2px dashed #c4553a}
+#C .ch{display:flex;justify-content:space-between;font-family:'JetBrains Mono';font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;padding:4px 4px 10px;color:#5a5446}
+#C .cards{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#C .card{background:#fffdf8;border:1px solid #d8d0bd;border-radius:8px;padding:10px 11px;cursor:grab;box-shadow:0 1px 0 #d8d0bd}
+#C .card:active{cursor:grabbing}
+#C .card .ti{font-weight:600;font-size:13px;line-height:1.35}
+#C .card .meta{display:flex;align-items:center;gap:6px;margin-top:8px;font-family:'JetBrains Mono';font-size:10.5px;color:#7a7262}
+#C .chip{border-radius:4px;padding:1px 6px;font-weight:500;color:#fff}
+#C .bar{height:3px;background:#efe9dc;border-radius:2px;margin-top:8px;overflow:hidden}
+#C .bar i{display:block;height:100%;background:#c4553a}
+#C .card.rev{border-left:3px solid #c4553a}
+#C .timeline{padding:6px 26px 84px}
+#C .tl-h{font-family:'JetBrains Mono';font-size:11px;color:#5a5446;text-transform:uppercase;letter-spacing:.08em;display:flex;justify-content:space-between;margin-bottom:6px}
+#C .lane{display:flex;align-items:center;gap:10px;height:20px;margin:3px 0}
+#C .lane .ln{width:130px;font-family:'JetBrains Mono';font-size:11px;color:#3d392f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#C .lane .tr{flex:1;position:relative;height:12px;background:#e6dfd0;border-radius:3px}
+#C .lane .tr i{position:absolute;top:0;bottom:0;border-radius:3px}
+#C .modal{position:fixed;inset:0;background:rgba(29,27,23,.35);display:none;place-items:center;z-index:50}
+#C .modal.open{display:grid}
+#C .sheet{width:560px;max-height:80vh;background:#fffdf8;border:1.5px solid #1d1b17;border-radius:10px;display:flex;flex-direction:column}
+#C .sheet header{padding:16px 18px;border-bottom:1px solid #e3dccb}
+#C .log{flex:1;overflow:auto;padding:14px 18px;font-family:'JetBrains Mono';font-size:12px;line-height:1.7}
+#C .log .u{color:#c4553a}
+#C .log .a{color:#1d1b17}
+#C .log .x{color:#8a826e}
+#C .sheet .rep{display:flex;gap:8px;padding:12px 18px;border-top:1px solid #e3dccb}
+#C .sheet .rep input{flex:1;border:1px solid #d8d0bd;border-radius:6px;padding:8px 10px;background:#fff;outline:none}
+</style>
+</head>
+<body>
+
+<div id="switch">
+  <button data-v="A" class="on">A · Forge Wall</button>
+  <button data-v="B">B · Agent Inbox</button>
+  <button data-v="C">C · Task Board</button>
+</div>
+
+<!-- ===================== A ===================== -->
+<section class="view on" id="A">
+  <header>
+    <h1>⚒ AGENT FORGE</h1>
+    <div class="stat"><b id="aWorking">4</b> working · <b>2</b> need you · <b>$6.42</b> today</div>
+    <div class="grow"></div>
+    <button class="btn ghost">⏸ Pause all</button>
+    <button class="btn">+ Summon agent</button>
+  </header>
+  <div class="body" style="position:relative">
+    <main>
+      <div class="lane">NEEDS YOU</div>
+      <div class="needs" id="aNeeds"></div>
+      <div class="lane">THE FLEET</div>
+      <div class="grid" id="aGrid"></div>
+    </main>
+    <aside class="stream">
+      <div class="lane">LIVE</div>
+      <div id="aStream"></div>
+    </aside>
+    <div class="drawer" id="aDrawer">
+      <header style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2a251c">
+        <div><h2 id="adName"></h2><div class="proj" id="adProj" style="font-size:11px;color:#8a826e;margin-top:3px"></div></div>
+        <button onclick="aClose()" style="font-size:18px;color:#8a826e">✕</button>
+      </header>
+      <div class="msgs" id="adMsgs"></div>
+      <div class="ctl"><button class="btn ghost">⏸ Pause</button><button class="btn ghost">↻ Restart</button><button class="btn ghost">⎘ Open in terminal</button></div>
+      <div class="comp"><input id="adIn" placeholder="Tell it what to do…"><button class="btn" onclick="aSend()">Send</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== B ===================== -->
+<section class="view" id="B">
+  <div class="col1">
+    <div class="brand"><div class="logo">◎</div><b>Agent Inbox</b></div>
+    <div class="search">Search agents & messages</div>
+    <div id="bList" style="overflow:auto;flex:1;padding-bottom:80px"></div>
+  </div>
+  <div class="col2">
+    <div class="th" id="bHead"></div>
+    <div class="thread" id="bThread"></div>
+    <div class="composer">
+      <div class="quick"><button>Status?</button><button>Keep going</button><button>Stop & summarize</button><button>Open PR</button></div>
+      <div class="cbox"><input id="bIn" placeholder="Message this agent…"><button class="tb" onclick="bSend()">Send</button></div>
+    </div>
+  </div>
+  <div class="col3" id="bCtx"></div>
+</section>
+
+<!-- ===================== C ===================== -->
+<section class="view" id="C">
+  <header>
+    <h1>agent<span>/</span>board</h1>
+    <div class="new">
+      <input id="cIn" placeholder="New task… e.g. “Write 5 Threads posts on lead follow-up”">
+      <select id="cAg"></select>
+      <button class="go" onclick="cAdd()">Assign →</button>
+    </div>
+  </header>
+  <div class="cols" id="cCols"></div>
+  <div class="timeline">
+    <div class="tl-h"><span>Last 2 hours</span><span>now</span></div>
+    <div id="cTl"></div>
+  </div>
+  <div class="modal" id="cModal" onclick="if(event.target===this)this.classList.remove('open')">
+    <div class="sheet">
+      <header><div id="cmT" style="font-weight:700;font-size:15px"></div><div id="cmM" class="mono" style="font-size:11px;color:#7a7262;margin-top:4px"></div></header>
+      <div class="log" id="cmLog"></div>
+      <div class="rep"><input id="cmIn" placeholder="Reply to the agent on this task…"><button class="go" onclick="cReply()">Send</button></div>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ---------- sample data (fake, for the mockup) ---------- */
+const AG=[
+ {id:'cc1',name:'Claude · quran-sync',proj:'apps/quran-class-mastery',kind:'Claude Code',status:'working',tool:'Edit src/lib/keep-current.ts',cost:1.84,tok:'212k',col:'#5a9fd4',
+  msgs:[['me','Sync drops on reconnect. Find out why.'],['sys','Read 6 files · ran npm test (2 failed)'],['ag','Found it: the reconnect handler reads a stale deployment id. Patching keep-current.ts now, then re-running the WebKit check.']]},
+ {id:'cc2',name:'Claude · arabic M0',proj:'apps/arabic-learning',kind:'Claude Code',status:'waiting',tool:'Waiting for approval',cost:0.92,tok:'98k',col:'#7c6fcf',
+  ask:'Unit 3 needs a new Dexie table. Migrate existing local data, or start fresh?',
+  msgs:[['me','Finish the Unit 3 lesson schema.'],['sys','Wrote 2 files · schema.ts, unit3.json'],['ag','Unit 3 needs a new Dexie table. Migrate existing local data, or start fresh?']]},
+ {id:'mk',name:'content-creator',proj:'BrightWave · marketing',kind:'Subagent',status:'waiting',tool:'Draft ready for review',cost:0.31,tok:'41k',col:'#0f8f80',
+  ask:'7 Threads posts drafted on “missed calls = missed revenue”. Approve, or tighten the hooks?',
+  msgs:[['me','Write this week’s Threads batch.'],['ag','7 Threads posts drafted on “missed calls = missed revenue”. Approve, or tighten the hooks?']]},
+ {id:'wdw',name:'WDW acquisition',proj:'Masterclass/wdw-acquisition-agent',kind:'Pipeline',status:'working',tool:'Qualifying lead 14 / 40',cost:2.10,tok:'305k',col:'#c47a4a',
+  msgs:[['sys','Scheduled run started 09:00'],['ag','14 of 40 leads qualified. 3 marked hot so far.']]},
+ {id:'maya',name:'Maya voice',proj:'apps/maya-voice-agent',kind:'Voice agent',status:'working',tool:'On call · 02:14',cost:0.88,tok:'—',col:'#c44a6a',
+  msgs:[['ag','Answered 9 calls today. 2 appointments booked.']]},
+ {id:'cdx',name:'Codex · job-search',proj:'apps/job-search-app',kind:'Codex',status:'idle',tool:'Finished 41m ago',cost:0.37,tok:'52k',col:'#4ca87a',
+  msgs:[['ag','Done: added the saved-search filter. PR opened.']]},
+ {id:'her',name:'Hermes',proj:'apps/Hermes',kind:'Agent',status:'error',tool:'Stopped: API key missing',cost:0,tok:'—',col:'#b4913c',
+  msgs:[['sys','Exited with error: OPENROUTER_API_KEY not set']]}
+];
+const byId=id=>AG.find(a=>a.id===id);
+const ago=()=>new Date().toTimeString().slice(0,5);
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+/* ---------- switcher ---------- */
+document.querySelectorAll('#switch button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#switch button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));
+});
+
+/* ======================= A ======================= */
+let aSel=null;
+function aRender(){
+  aNeeds.innerHTML=AG.filter(a=>a.status==='waiting').map(a=>`
+   <div class="need"><div class="t-top waiting"><span class="dot"></span><span class="name">${a.name}</span><span class="proj" style="margin:0 0 0 auto">${a.proj}</span></div>
+   <div class="q">“${a.ask}”</div>
+   <div class="row"><input placeholder="Answer…" id="ni-${a.id}"><button class="btn" onclick="aAnswer('${a.id}')">Reply</button><button class="btn ghost" onclick="aOpen('${a.id}')">Open</button></div></div>`).join('')
+   || '<div style="color:#6b6352;font-family:Crimson Pro;font-size:16px">Nothing needs you. The forge is quiet.</div>';
+  aGrid.innerHTML=AG.map(a=>`
+   <div class="tile ${a.status} ${aSel===a.id?'sel':''}" onclick="aOpen('${a.id}')">
+     <div class="t-top"><span class="dot"></span><span class="name">${a.name}</span></div>
+     <div class="proj">${a.kind} · ${a.proj}</div>
+     <div class="tool">› ${a.tool}</div>
+     <div class="spark">${Array.from({length:24},()=>`<i style="height:${a.status==='working'?8+Math.random()*92:a.status==='idle'?4+Math.random()*12:4}%"></i>`).join('')}</div>
+     <div class="t-foot"><span>${a.tok} tok</span><span>$${a.cost.toFixed(2)}</span></div>
+   </div>`).join('');
+  aWorking.textContent=AG.filter(a=>a.status==='working').length;
+}
+function aOpen(id){aSel=id;const a=byId(id);adName.textContent=a.name.toUpperCase();adProj.textContent=a.kind+' · '+a.proj;aMsgs(a);aDrawer.classList.add('open');aRender()}
+function aClose(){aSel=null;aDrawer.classList.remove('open');aRender()}
+function aMsgs(a){adMsgs.innerHTML=a.msgs.map(([w,t])=>`<div class="m ${w}">${esc(t)}</div>`).join('');adMsgs.scrollTop=1e9}
+function reply(a,txt){a.msgs.push(['me',txt]);if(a.status==='waiting'){a.status='working';a.tool='Resuming…'}
+  setTimeout(()=>{a.msgs.push(['ag','Got it — on it.']);rerender()},900)}
+function aSend(){const v=adIn.value.trim();if(!v)return;reply(byId(aSel),v);adIn.value='';rerender()}
+function aAnswer(id){const i=document.getElementById('ni-'+id);if(!i.value.trim())return;reply(byId(id),i.value.trim());rerender()}
+adIn.addEventListener('keydown',e=>e.key==='Enter'&&aSend());
+const EVS=[['cc1','Edit','src/lib/keep-current.ts'],['wdw','Qualify','lead #15 → warm'],['maya','Call','booked Tue 2:30 PM'],['cc1','Bash','npm test — 41 passed'],['wdw','CRM','tag hot-lead added'],['mk','Write','post 7/7 saved'],['maya','Call','new caller · HVAC quote']];
+let ei=0;function aTick(){const [id,t,d]=EVS[ei++%EVS.length];const a=byId(id);
+  const el=document.createElement('div');el.className='ev';el.innerHTML=`<span class="t">${ago()}</span><span class="who">${a.name}</span><br>${t} · ${d}`;
+  aStream.prepend(el);while(aStream.children.length>40)aStream.lastChild.remove();
+  if(a.status==='working'){a.tool=t+' '+d}}
+for(let i=0;i<7;i++)aTick();setInterval(()=>{aTick();if(document.getElementById('A').classList.contains('on')&&!document.activeElement.closest?.('.need'))aRender()},2500);
+
+/* ======================= B ======================= */
+let bSel='cc2';
+const ST={working:['#5cb98a','Working','#e8f6ee','#2f7d54'],waiting:['#e0a43a','Needs you','#fdf3e0','#9a6a12'],idle:['#c3cfd1','Idle','#eef3f3','#5d7177'],error:['#d46680','Error','#fcebef','#a8324f']};
+function bRender(){
+  const grp=[['Waiting on you',['waiting']],['Working',['working']],['Quiet',['idle','error']]];
+  bList.innerHTML=grp.map(([g,ss])=>{const xs=AG.filter(a=>ss.includes(a.status));if(!xs.length)return'';
+   return `<div class="grp">${g}</div>`+xs.map(a=>`<div class="item ${a.id===bSel?'sel':''}" onclick="bSel='${a.id}';bRender()">
+     <div class="av" style="background:${a.col}22;color:${a.col}">${a.name[0].toUpperCase()}<span class="s" style="background:${ST[a.status][0]}"></span></div>
+     <div style="min-width:0;flex:1"><div class="n"><b>${a.name}${a.status==='waiting'?'<span class="badge">1</span>':''}</b><span>${a.status==='idle'?'41m':'now'}</span></div>
+     <div class="p">${esc(a.msgs.at(-1)[1])}</div></div></div>`).join('')}).join('');
+  const a=byId(bSel),s=ST[a.status];
+  bHead.innerHTML=`<div class="av" style="background:${a.col}22;color:${a.col}">${a.name[0].toUpperCase()}</div>
+   <div style="flex:1"><b>${a.name}</b><div class="sub">${a.kind} · ${a.proj}</div></div>
+   <span class="pill" style="background:${s[2]};color:${s[3]}">● ${s[1]}</span>`;
+  bThread.innerHTML=a.msgs.map(([w,t],i)=>{
+    if(w==='sys')return `<div class="toolcard">⚙ <b>${esc(t)}</b> · show details</div>`;
+    if(w==='ag'&&a.status==='waiting'&&i===a.msgs.length-1)return `<div class="approve">${esc(t)}<div class="row"><button class="tb" onclick="bQuick('Approved — go ahead.')">Approve</button><button class="tb o" onclick="bIn.focus()">Reply…</button></div></div>`;
+    return `<div class="b ${w}">${esc(t)}</div>`}).join('');
+  bThread.scrollTop=1e9;
+  const steps=a.id==='mk'?['Pull hook bank','Draft 7 posts','Your review','Queue in scheduler']:['Read the code','Plan the change','Your decision','Make the change','Run tests','Open PR'];
+  const at=a.status==='waiting'?2:a.status==='idle'?steps.length:3;
+  bCtx.innerHTML=`<h4>Progress</h4>`+steps.map((t,i)=>`<div class="step"><div class="num ${i<at?'done':i===at?'now':'todo'}">${i<at?'✓':i+1}</div><div style="padding-top:2px;${i>at?'color:#97a6aa':''}">${t}</div></div>`).join('')+
+   `<h4>Right now</h4><div style="font-size:13px;color:#3d565c">${esc(a.tool)}</div>
+    <h4>Today</h4><div class="kv">Cost<b>$${a.cost.toFixed(2)}</b></div><div class="kv">Tokens<b>${a.tok}</b></div><div class="kv">Runtime<b>1h 12m</b></div>
+    <h4>Files touched</h4><div class="file">src/lib/keep-current.ts</div><div class="file">src/db/schema.ts</div><div class="file">e2e/update.mjs</div>`;
+}
+function bQuick(t){reply(byId(bSel),t);bRender();setTimeout(bRender,950)}
+function bSend(){const v=bIn.value.trim();if(!v)return;bIn.value='';bQuick(v)}
+bIn.addEventListener('keydown',e=>e.key==='Enter'&&bSend());
+document.querySelectorAll('#B .quick button').forEach(b=>b.onclick=()=>bQuick(b.textContent));
+
+/* ======================= C ======================= */
+const COLS=['Queued','Running','Needs review','Done'];
+const TASKS=[
+ {t:'Fix sync drop on reconnect',a:'cc1',c:1,p:.6,el:'38m'},
+ {t:'Qualify today’s 40 leads',a:'wdw',c:1,p:.35,el:'1h 04m'},
+ {t:'Answer inbound calls',a:'maya',c:1,p:.5,el:'all day'},
+ {t:'Unit 3 lesson schema',a:'cc2',c:2,p:.7,el:'22m',why:'Question: migrate or start fresh?'},
+ {t:'Threads batch: missed calls',a:'mk',c:2,p:.9,el:'9m',why:'7 drafts to approve'},
+ {t:'Saved-search filter',a:'cdx',c:3,p:1,el:'41m'},
+ {t:'Research 10 med spas in Palm Beach',a:'mk',c:0,p:0,el:'—'},
+ {t:'Restart Hermes with new key',a:'her',c:0,p:0,el:'—'}
+];
+cAg.innerHTML=AG.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+function cRender(){
+  cCols.innerHTML=COLS.map((c,ci)=>`<div class="colm" data-c="${ci}" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="cDrop(event,${ci})">
+   <div class="ch"><span>${c}</span><span>${TASKS.filter(t=>t.c===ci).length}</span></div>
+   <div class="cards">${TASKS.map((t,i)=>[t,i]).filter(([t])=>t.c===ci).map(([t,i])=>{const a=byId(t.a);return `
+    <div class="card ${ci===2?'rev':''}" draggable="true" ondragstart="event.dataTransfer.setData('i',${i})" onclick="cOpen(${i})">
+     <div class="ti">${esc(t.t)}</div>
+     ${t.why?`<div style="font-size:12px;color:#c4553a;margin-top:5px">↳ ${esc(t.why)}</div>`:''}
+     <div class="meta"><span class="chip" style="background:${a.col}">${a.name}</span><span style="margin-left:auto">${t.el}</span></div>
+     ${ci===1?`<div class="bar"><i style="width:${t.p*100}%"></i></div>`:''}
+    </div>`}).join('')}</div></div>`).join('');
+  cTl.innerHTML=AG.map(a=>{let x=0,blocks='';while(x<96){const g=Math.random()*14,w=a.status==='idle'?Math.random()*8:4+Math.random()*22;x+=g;if(x>98)break;blocks+=`<i style="left:${x}%;width:${Math.min(w,99-x)}%;background:${a.col}"></i>`;x+=w}
+   return `<div class="lane"><div class="ln">${a.name}</div><div class="tr">${blocks}</div></div>`}).join('');
+}
+function cDrop(e,ci){e.preventDefault();const i=+e.dataTransfer.getData('i');TASKS[i].c=ci;if(ci===1&&!TASKS[i].p)TASKS[i].p=.05;cRender()}
+function cAdd(){const v=cIn.value.trim();if(!v)return;TASKS.push({t:v,a:cAg.value,c:1,p:.05,el:'0m'});cIn.value='';cRender()}
+cIn.addEventListener('keydown',e=>e.key==='Enter'&&cAdd());
+let cCur=null;
+function cOpen(i){cCur=i;const t=TASKS[i],a=byId(t.a);cmT.textContent=t.t;cmM.textContent=`${a.name} · ${a.proj} · ${COLS[t.c]}`;
+  cmLog.innerHTML=a.msgs.map(([w,x])=>`<div class="${w==='me'?'u':w==='sys'?'x':'a'}">${w==='me'?'you ›':w==='sys'?'  ⚙':'agent ›'} ${esc(x)}</div>`).join('');cModal.classList.add('open')}
+function cReply(){const v=cmIn.value.trim();if(!v)return;const t=TASKS[cCur];reply(byId(t.a),v);if(t.c===2){t.c=1;t.why=null}cmIn.value='';cOpen(cCur);cRender();setTimeout(()=>cOpen(cCur),950)}
+cmIn.addEventListener('keydown',e=>e.key==='Enter'&&cReply());
+
+function rerender(){aRender();if(aSel)aMsgs(byId(aSel));bRender();cRender()}
+rerender();
+</script>
+</body>
+</html>
