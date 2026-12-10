@@ -17,6 +17,8 @@ export type Run = {
   status: 'running' | 'done' | 'failed'; result?: string; newSessionId?: string;
   /** the model Agent Hub asked the CLI for (unset = the CLI's own default); the session confirms what actually ran */
   model?: string;
+  /** Codex runs: set once the result came from the event-aware parser (records before 0.5.0 lack it) */
+  checked?: boolean;
   /** message runs only: the exact agent (provider + session) the message was sent to */
   agentId?: string;
   /** summon runs that start a roster assignment */
@@ -139,6 +141,13 @@ export async function listRuns(): Promise<Run[]> {
   const { OUT } = paths();
   return withRuns(async runs => {
     for (const r of runs) {
+      // before 0.5.0 any Codex output counted as Done: check those records once with the current parser
+      if (r.agent === 'codex' && r.status === 'done' && !r.checked) {
+        const raw = await fsp.readFile(path.join(OUT, r.id + '.out'), 'utf8').catch(() => null);
+        if (raw !== null) Object.assign(r, parseOutput(r, raw, await codexLast(r.id)));
+        r.checked = true;
+        continue;
+      }
       if (r.status !== 'running') continue;
       if (!r.pid) { // still starting, or it never did
         if (Date.now() - Date.parse(r.startedAt) > START_GRACE) { r.status = 'failed'; r.result = r.result || 'The agent never started.'; }
@@ -147,6 +156,7 @@ export async function listRuns(): Promise<Run[]> {
       if (alive(r.pid)) continue;
       const raw = await fsp.readFile(path.join(OUT, r.id + '.out'), 'utf8').catch(() => '');
       Object.assign(r, parseOutput(r, raw, r.agent === 'codex' ? await codexLast(r.id) : ''));
+      if (r.agent === 'codex') r.checked = true;
     }
     return runs.map(r => ({ ...r }));
   });

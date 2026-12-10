@@ -151,3 +151,16 @@ describe('confirmed model', () => {
     expect(modelLabel(null, 'claude-opus-5-5')).toBe('claude-opus-5-5');
   });
 });
+
+describe('records from before the fix', () => {
+  it('a Codex run stored as Done from an error log is re-checked once and becomes Failed', async () => {
+    const { listRuns } = await freshModule();
+    const id = 'old00001';
+    await fsp.mkdir(path.join(home, 'runs'), { recursive: true });
+    await fsp.writeFile(path.join(home, 'runs', id + '.out'), 'OpenAI Codex v0.151.0\nERROR: {"type":"error","status":400,"error":{"message":"The \'gpt-6.2-astra\' model is not supported when using Codex with a ChatGPT account.","code":"model_not_found"}}\n');
+    await fsp.writeFile(path.join(home, 'runs.json'), JSON.stringify([{ ...summon(), id, startedAt: new Date().toISOString(), status: 'done', pid: 999999, result: 'der you are running in.' }]));
+    const [r] = await listRuns();
+    expect(r).toMatchObject({ status: 'failed', checked: true });
+    expect(r.result).toMatch(/^The 'gpt-6\.2-astra' model is not supported/);
+  });
+});
