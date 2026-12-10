@@ -73,7 +73,8 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 #roster td.acts{white-space:nowrap}
 #roster td.acts button{font-family:var(--font-pixel);font-size:10px;text-decoration:underline;color:#3d6ab0;margin-left:6px}
 #roster td.acts button:disabled{color:#bbb;text-decoration:none;cursor:default}
-#roster tr.msg td{border-top:0;display:flex;gap:8px}
+#roster tr.msg td{border-top:0}
+#roster tr.msg .line{display:flex;gap:8px}
 #roster td.failed{color:#b03030}
 #roster tr.reader td{border-top:0}
 #roster tr.reader pre{white-space:pre-wrap;font:inherit;font-size:19px;line-height:1.15;max-height:42vh;overflow:auto;background:#fff;border:3px solid #2a2a3a;border-radius:6px;padding:6px 10px;user-select:text}
