@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-12-10
+- Fix: the model a Codex session ran is confirmed even after a long turn (its `turn_context` can sit far before the end of the log; the whole log is read in that case, once per change).
+- Fix: the Roster Book message box uses the full row width (it was squeezed to ~35 px).
+
 ## 0.5.0 — 2026-12-10
 - Codex model setting for Agent Hub only: `AGENT_HUB_CODEX_MODEL` (and optional `AGENT_HUB_CODEX_SANDBOX`) in `.env.local` are passed to `codex exec` and `codex exec resume`; `~/.codex/config.toml` is not touched.
 - Fix: a Codex run whose request failed (e.g. the model is refused for a ChatGPT account) or that ended without a final answer is now Failed with Codex's error, not Done. Codex runs use `--json`, and the session id comes from `thread.started`.

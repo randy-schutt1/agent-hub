@@ -146,7 +146,7 @@ async function parseCodex(file: string, mtime: number): Promise<AgentInfo | null
   const lastStart = events.map(p => p.type).lastIndexOf('task_started');
   const lastDone = events.map(p => p.type).lastIndexOf('task_complete');
   const lastMsg = (events.filter(p => p.type === 'task_complete').pop()?.last_agent_message as string) || (events.filter(p => p.type === 'agent_message').pop()?.message as string) || '';
-  const { model, failure } = codexTurns([...head, ...tail]);
+  const { model, failure } = await codexTurnsOf(file, mtime, [...head, ...tail]);
   const ageSec = (Date.now() - mtime) / 1000;
   let state: AgentState = 'idle', ask: string | undefined;
   if (lastStart > lastDone && ageSec < 300) state = 'working';
@@ -165,19 +165,33 @@ async function parseCodex(file: string, mtime: number): Promise<AgentInfo | null
  * Which model really ran: each turn's turn_context names the model it asked for, and its task_complete
  * says whether it failed. Only a turn that finished without an error confirms its model.
  */
-export function codexTurns(entries: CEntry[]): { model?: string; failure?: string } {
+export function codexTurns(entries: CEntry[]): { model?: string; failure?: string; unmatched?: boolean } {
   const asked = new Map<string, string>();
-  let model: string | undefined, failure: string | undefined;
+  let model: string | undefined, failure: string | undefined, unmatched = false;
   for (const e of entries) {
     const p = e.payload || {};
     if (e.type === 'turn_context' && typeof p.model === 'string') asked.set(String(p.turn_id), p.model);
     if (e.type === 'event_msg' && p.type === 'task_complete') {
       const err = p.error as { message?: string } | undefined;
       if (err) failure = readableError(err.message || 'unknown error');
-      else { failure = undefined; model = asked.get(String(p.turn_id)) ?? model; }
+      else { failure = undefined; const m = asked.get(String(p.turn_id)); unmatched = !m; model = m ?? model; }
     }
   }
-  return { model, failure };
+  return { model, failure, unmatched };
+}
+
+// A long turn pushes its turn_context out of the tail we read. Then read the whole log for just those
+// lines — once per change of the file (this module's copy of the cache is enough).
+const turnsCache = new Map<string, { mtime: number; turns: ReturnType<typeof codexTurns> }>();
+async function codexTurnsOf(file: string, mtime: number, seen: CEntry[]) {
+  const quick = codexTurns(seen);
+  if (!quick.unmatched) return quick;
+  const hit = turnsCache.get(file);
+  if (hit && hit.mtime === mtime) return hit.turns;
+  const lines = (await fs.readFile(file, 'utf8').catch(() => '')).split('\n').filter(l => l.includes('"turn_context"') || l.includes('"task_complete"'));
+  const turns = codexTurns(lines.flatMap(l => { try { return [JSON.parse(l) as CEntry]; } catch { return []; } }));
+  turnsCache.set(file, { mtime, turns });
+  return turns;
 }
 function readableError(msg: string) {
   try { const j = JSON.parse(msg); return String(j?.error?.message || j?.message || msg); } catch { return msg; }
