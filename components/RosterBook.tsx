@@ -155,11 +155,11 @@ function Row({ s, open, onToggle, onSend, onGo, onEnd }: { s: Asg; open: boolean
       </tr>
       {reading !== null && <tr className="reader"><td colSpan={4}><pre>{reading}</pre></td></tr>}
       {open && (
-        <tr className="msg"><td colSpan={4}>
+        <tr className="msg"><td colSpan={4}><div className="line">
           <input autoFocus value={text} onChange={e => setText(e.target.value)} placeholder={`Message ${s.buildingName}…`}
             onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && text.trim()) onSend(text.trim()); }} />
           <button className="btn" disabled={!text.trim()} onClick={() => onSend(text.trim())}>Send</button>
-        </td></tr>
+        </div></td></tr>
       )}
     </>
   );

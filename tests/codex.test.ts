@@ -137,8 +137,15 @@ describe('confirmed model', () => {
     const ctx = (turn_id: string, model: string) => ({ type: 'turn_context', payload: { turn_id, model } });
     const done = (turn_id: string, error?: object) => ({ type: 'event_msg', payload: { type: 'task_complete', turn_id, ...(error ? { error } : {}) } });
     const rejected = { message: JSON.stringify({ type: 'error', error: { message: "The 'gpt-6.2-astra' model is not supported." } }) };
-    expect(codexTurns([ctx('t1', 'gpt-6.2-astra'), done('t1', rejected)])).toEqual({ model: undefined, failure: "The 'gpt-6.2-astra' model is not supported." });
-    expect(codexTurns([ctx('t1', 'gpt-6.2-astra'), done('t1', rejected), ctx('t2', 'gpt-5.6-sol'), done('t2')])).toEqual({ model: 'gpt-5.6-sol', failure: undefined });
+    expect(codexTurns([ctx('t1', 'gpt-6.2-astra'), done('t1', rejected)])).toEqual({ model: undefined, failure: "The 'gpt-6.2-astra' model is not supported.", unmatched: false });
+    expect(codexTurns([ctx('t1', 'gpt-6.2-astra'), done('t1', rejected), ctx('t2', 'gpt-5.6-sol'), done('t2')])).toEqual({ model: 'gpt-5.6-sol', failure: undefined, unmatched: false });
+  });
+
+  it('a finished turn whose context is not in the slice read is flagged, so the whole log gets read', async () => {
+    vi.resetModules();
+    const { codexTurns } = await import('@/lib/server/sessions');
+    const done = { type: 'event_msg', payload: { type: 'task_complete', turn_id: 't9' } };
+    expect(codexTurns([done])).toEqual({ model: undefined, failure: undefined, unmatched: true });
   });
 
   it('Roster Book label: requested until the session confirms', () => {
