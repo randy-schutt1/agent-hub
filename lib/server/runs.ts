@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 // Runs live in ~/.agent-hub/runs.json (rewritten after every change) and each run's output in
 // ~/.agent-hub/runs/<id>.out, so nothing is lost if the dev server restarts mid-run.
 export type Run = {
-  id: string; kind: 'message' | 'summon'; agent: 'claude' | 'codex'; buildingId: string; cwd: string;
+  id: string; kind: 'message' | 'summon'; agent: 'claude' | 'codex' | 'gemini'; buildingId: string; cwd: string;
   sessionId?: string; text: string; startedAt: string; pid?: number;
   status: 'running' | 'done' | 'failed'; result?: string; newSessionId?: string;
 };
@@ -32,6 +32,19 @@ function parseOutput(r: Run, raw: string): Pick<Run, 'status' | 'result' | 'newS
       const j = JSON.parse(raw.trim().split('\n').filter(Boolean).pop() || '{}');
       return { status: j.is_error ? 'failed' : 'done', result: String(j.result ?? '').slice(0, 2000), newSessionId: j.session_id };
     } catch { return { status: 'failed', result: raw.slice(-800) || 'No output.' }; }
+  }
+  if (r.agent === 'gemini') {
+    const start = raw.indexOf('{');
+    try {
+      const j = JSON.parse(raw.slice(start));
+      if (j.error) return { status: 'failed', result: String(j.error.message || JSON.stringify(j.error)).slice(0, 2000), newSessionId: j.session_id ?? r.newSessionId };
+      return { status: 'done', result: String(j.response ?? '').slice(0, 2000), newSessionId: j.session_id ?? r.newSessionId };
+    } catch {
+      if (/IneligibleTierError/.test(raw)) return { status: 'failed', newSessionId: r.newSessionId, result: 'Gemini refused your Google sign-in for the CLI (Google moved free accounts to Antigravity). Add GEMINI_API_KEY to .env.local — see AGENTS.md.' };
+      if (/not running in a trusted directory/.test(raw)) return { status: 'failed', newSessionId: r.newSessionId, result: 'Gemini doesn’t trust this folder yet. Open Gemini once in it and choose “Trust folder”, then try again.' };
+      if (/API key not valid|API_KEY_INVALID/.test(raw)) return { status: 'failed', newSessionId: r.newSessionId, result: 'Gemini rejected the API key in .env.local (GEMINI_API_KEY).' };
+      return { status: 'failed', result: raw.trim().slice(-800) || 'No output.', newSessionId: r.newSessionId };
+    }
   }
   const text = raw.trim();
   return { status: text ? 'done' : 'failed', result: text.slice(-2000) || 'No output.' };
@@ -60,18 +73,37 @@ export async function startRun(input: Omit<Run, 'id' | 'startedAt' | 'status' | 
   if (run.agent === 'claude') {
     cmd = 'claude';
     args = ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : []), ...(mode ? ['--permission-mode', mode] : [])];
+  } else if (run.agent === 'gemini') {
+    // a new Gemini session gets an id we choose, so it can be found and resumed later
+    const gmode = process.env.AGENT_HUB_GEMINI_APPROVAL_MODE; // optional; unset = Gemini's own default
+    cmd = 'gemini';
+    args = ['-p', run.text, '-o', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : ['--session-id', (run.newSessionId = randomUUID())]), ...(gmode ? ['--approval-mode', gmode] : [])];
   } else {
     const last = path.join(OUT, run.id + '.last');
     cmd = 'codex';
     args = run.sessionId ? ['exec', 'resume', '--skip-git-repo-check', '-o', last, run.sessionId, run.text] : ['exec', '--skip-git-repo-check', '-o', last, run.text];
   }
-  const child = spawn(cmd, args, { cwd: run.cwd, detached: true, stdio: ['ignore', fd, fd], env: process.env });
+  const child = spawn(cmd, args, { cwd: run.cwd, detached: true, stdio: ['ignore', fd, fd], env: run.agent === 'gemini' ? await geminiEnv() : process.env });
   fs.closeSync(fd);
   run.pid = child.pid;
   child.on('error', async e => { const runs = await load(); const r = runs.find(x => x.id === run.id); if (r) { r.status = 'failed'; r.result = String(e.message); await save(runs); } });
   child.unref();
   const runs = await load(); runs.push(run); await save(runs);
   return run;
+}
+
+/**
+ * Gemini CLI picks its sign-in from ~/.gemini/settings.json before it looks at the environment, and
+ * Google sign-in for individuals is refused by the CLI now. When GEMINI_API_KEY is set (.env.local),
+ * runs started here get a system-settings file that selects API-key auth — for these runs only;
+ * the user's own Gemini settings are never edited.
+ */
+async function geminiEnv(): Promise<NodeJS.ProcessEnv> {
+  if (!process.env.GEMINI_API_KEY) return process.env;
+  const file = path.join(DIR, 'gemini-system-settings.json');
+  await fsp.mkdir(DIR, { recursive: true });
+  await fsp.writeFile(file, JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } } }));
+  return { ...process.env, GEMINI_CLI_SYSTEM_SETTINGS_PATH: file };
 }
 
 /** For Codex runs the final message is written to a side file; prefer it when present. */

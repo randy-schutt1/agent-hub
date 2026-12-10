@@ -6,7 +6,7 @@ import { allBuildings, LOST_AND_FOUND } from '../towns';
 
 export type AgentState = 'working' | 'waiting' | 'idle' | 'error';
 export type AgentInfo = {
-  id: string; sessionId: string; kind: 'claude' | 'codex'; name: string; role: string;
+  id: string; sessionId: string; kind: 'claude' | 'codex' | 'gemini'; name: string; role: string;
   cwd: string; buildingId: string; state: AgentState; title: string; last: string; ask?: string;
   lastTool?: string; updatedAt: string; ageSec: number;
 };
@@ -143,10 +143,57 @@ async function parseCodex(file: string, mtime: number): Promise<AgentInfo | null
   };
 }
 
+
+/* ---------- Gemini CLI ---------- */
+// Chats live in ~/.gemini/tmp/<project>/chats/session-*.jsonl; <project>/.project_root holds the folder.
+type GEntry = { type?: string; sessionId?: string; content?: unknown; $set?: { summary?: string } };
+async function geminiAgents(since: number): Promise<AgentInfo[]> {
+  const root = path.join(HOME, '.gemini/tmp');
+  const out: AgentInfo[] = [];
+  let projects: string[] = [];
+  try { projects = await fs.readdir(root); } catch { return out; }
+  for (const p of projects) {
+    const cwd = (await fs.readFile(path.join(root, p, '.project_root'), 'utf8').catch(() => '')).trim();
+    let files: string[] = [];
+    try { files = (await fs.readdir(path.join(root, p, 'chats'))).filter(f => f.endsWith('.jsonl')); } catch { continue; }
+    for (const f of files) {
+      const file = path.join(root, p, 'chats', f);
+      const st = await fs.stat(file).catch(() => null);
+      if (!st || st.mtimeMs < since || !cwd) continue;
+      try { const a = await parseGemini(file, st.mtimeMs, cwd); if (a) out.push(a); } catch { /* skip */ }
+    }
+  }
+  return out;
+}
+async function parseGemini(file: string, mtime: number, cwd: string): Promise<AgentInfo | null> {
+  const head = await readSlice(file, false, 64 * 1024) as GEntry[];
+  const sessionId = head.find(e => e.sessionId)?.sessionId;
+  if (!sessionId) return null;
+  const tail = await readSlice(file, true, 256 * 1024) as GEntry[];
+  const turns = [...head, ...tail].filter(e => e.type === 'user' || e.type === 'gemini' || e.type === 'error');
+  if (!turns.length) return null;
+  const last = turns[turns.length - 1];
+  const lastGem = [...turns].reverse().find(e => e.type === 'gemini' && typeof e.content === 'string' && e.content.trim());
+  const lastText = (lastGem?.content as string) || '';
+  const firstUser = turns.find(e => e.type === 'user');
+  const summary = [...tail].reverse().find(e => e.$set?.summary)?.$set?.summary;
+  const ageSec = (Date.now() - mtime) / 1000;
+  let state: AgentState = 'idle', ask: string | undefined;
+  if (last.type === 'error') { state = 'error'; ask = clip(String(last.content || 'Gemini hit an error.'), 200); }
+  else if (last.type === 'user' && ageSec < 300) state = 'working';
+  else if (last.type === 'gemini' && ageSec < 60) state = 'working';
+  else if (ageSec < 12 * 3600 && lastText.trim().endsWith('?')) { state = 'waiting'; ask = clip(lastText.slice(-400), 220); }
+  return {
+    id: 'gm:' + sessionId, sessionId, kind: 'gemini', name: nameFor(sessionId), role: 'Gemini', cwd,
+    buildingId: buildingFor(cwd), state, ask, title: clip(summary || textOf(firstUser?.content) || 'Gemini session', 90),
+    last: clip(lastText, 260), updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
+  };
+}
+
 export async function listAgents(): Promise<AgentInfo[]> {
   const since = Date.now() - WINDOW_H * 3600e3;
-  const [a, b] = await Promise.all([claudeAgents(since), codexAgents(since)]);
-  const all = [...a, ...b].sort((x, y) => x.ageSec - y.ageSec);
+  const [a, b, g] = await Promise.all([claudeAgents(since), codexAgents(since), geminiAgents(since)]);
+  const all = [...a, ...b, ...g].sort((x, y) => x.ageSec - y.ageSec);
   // stable, unique first names: on a clash, walk forward through the name list
   const taken = new Set<string>();
   for (const ag of [...all].sort((x, y) => x.id.localeCompare(y.id))) {

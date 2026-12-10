@@ -1,12 +1,12 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-10, v0.1.0)
+## Where things stand (2026-12-10, v0.2.0)
 - App runs locally at http://localhost:3039 via `./start.sh`; registered in Forge Portal (launcher `agent-hub`, card under Amanah).
 - Verified: world loads; Travel menu warps into buildings; bike works outdoors; `/api/agents` lists real sessions; summon (`claude -p`) and message (`--resume`, same session) both returned replies; non-localhost Host and header-less POST get 403.
 - Not verified: Codex message/summon runs (flags checked against `codex exec --help`, no live run); phone/touch controls; long sessions (>6 agents in one building show only the 6 most recent).
 
 ## External blockers
-- None for local use. Portal checkout runs from branch `codex/forge-resource-os` (42 commits ahead of `main`); the Agent Hub registration was committed there, matching earlier registrations.
+- **Gemini agents need an API key.** Gemini CLI 0.42 refuses this Google account's sign-in (IneligibleTierError: "migrate to Antigravity"). To enable: create a key at https://aistudio.google.com/apikey, add `GEMINI_API_KEY=...` to `apps/agent-hub/.env.local`, restart Agent Hub. Verify: summon a Gemini agent in any building; the toast should show its reply (not "refused your Google sign-in"). Verified so far: with a fake key the run reaches "API key not valid", proving the override switches auth. Portal checkout runs from branch `codex/forge-resource-os` (42 commits ahead of `main`); the Agent Hub registration was committed there, matching earlier registrations.
 
 ## Next
 1. Persist built lots server-side and let a built lot point at a new project folder.
