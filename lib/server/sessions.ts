@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { allBuildings, LOST_AND_FOUND } from '../towns';
+import { readRunsSnapshot } from './runs';
 
 const execFileAsync = promisify(execFile);
 
@@ -14,6 +15,8 @@ export type AgentInfo = {
   id: string; sessionId: string; kind: 'claude' | 'codex' | 'gemini' | 'antigravity'; name: string; role: string;
   cwd: string; buildingId: string; state: AgentState; title: string; last: string; ask?: string;
   lastTool?: string; updatedAt: string; ageSec: number;
+  /** false when the session can't be resumed from here (Antigravity desktop-app conversations) */
+  canMessage?: boolean;
 };
 
 const HOME = os.homedir();
@@ -225,59 +228,102 @@ function cleanUserPrompt(content?: string): string {
   return raw.trim();
 }
 
-async function antigravityAgents(since: number): Promise<AgentInfo[]> {
+type AgSource = { id: string; transcript: string; mtime: number; cwd: string; title: string; status: string; notIdle: boolean; canMessage: boolean };
+async function antigravityAgent(src: AgSource): Promise<AgentInfo | null> {
+  const tail = await readSlice(src.transcript, true, 256 * 1024).catch(() => []) as AgEntry[];
+  const lastAsst = [...tail].reverse().find(e => e.type === 'PLANNER_RESPONSE' && typeof e.content === 'string' && e.content.trim());
+  const lastText = lastAsst?.content || '';
+  const lastTool = [...tail].reverse().find(e => e.type === 'PLANNER_RESPONSE' && Array.isArray(e.tool_calls) && e.tool_calls.length)?.tool_calls?.at(-1)?.name;
+  const lastEntry = tail[tail.length - 1];
+  let title = src.title;
+  if (!title) {
+    const head = await readSlice(src.transcript, false, 64 * 1024).catch(() => []) as AgEntry[];
+    title = cleanUserPrompt(head.find(e => e.type === 'USER_INPUT')?.content);
+  }
+  if (!title && !lastText && !tail.length) return null;
+  const ageSec = (Date.now() - src.mtime) / 1000;
+  const statusUpper = src.status.toUpperCase();
+  let state: AgentState = 'idle', ask: string | undefined;
+  if ((statusUpper.includes('RUNNING') || src.notIdle) && ageSec < 600) state = 'working';
+  else if (statusUpper.includes('ERROR') || lastEntry?.type === 'ERROR' || lastEntry?.status === 'ERROR') {
+    state = 'error'; ask = clip(lastText || 'Antigravity hit an error.', 200);
+  } else if (statusUpper.includes('WAITING') || lastEntry?.status === 'WAITING') {
+    state = 'waiting'; ask = clip(lastText.slice(-400) || 'Antigravity is waiting for your input.', 220);
+  } else if (lastEntry?.type === 'USER_INPUT' && ageSec < 300) state = 'working';
+  else if (ageSec < 12 * 3600 && lastText.trim().endsWith('?')) { state = 'waiting'; ask = clip(lastText.slice(-400), 220); }
+  return {
+    id: 'ag:' + src.id, sessionId: src.id, kind: 'antigravity', name: nameFor(src.id), role: 'Antigravity', cwd: src.cwd,
+    buildingId: buildingFor(src.cwd), state, ask, title: clip(title || 'Antigravity session', 90),
+    last: clip(lastText, 260), lastTool, updatedAt: new Date(src.mtime).toISOString(), ageSec: Math.round(ageSec), canMessage: src.canMessage,
+  };
+}
+
+/** Conversations from the Antigravity desktop app. Shown, but replied to in the app (the CLI keeps a separate store). */
+async function antigravityAppAgents(since: number): Promise<AgentInfo[]> {
   const root = path.join(HOME, '.gemini/antigravity');
   const db = path.join(root, 'conversation_summaries.db');
   const sql = "SELECT conversation_id, title, preview, last_modified_time, workspace_uris, status, not_fully_idle FROM conversation_summaries WHERE parent_conversation_id = '' AND killed = 0 ORDER BY last_modified_time DESC LIMIT 100;";
   let rows: AgRow[] = [];
   try {
-    const { stdout } = await execFileAsync('sqlite3', ['-readonly', '-json', db, sql], { maxBuffer: 4 * 1024 * 1024 });
+    // immutable read-only URI: a plain -readonly open fails (SQLITE_CANTOPEN) when the app isn't holding the
+    // WAL files open, because a read-only reader can't create them. Immutable never writes or locks.
+    const uri = `file:${encodeURI(db)}?mode=ro&immutable=1`;
+    const { stdout } = await execFileAsync('sqlite3', ['-json', uri, sql], { maxBuffer: 4 * 1024 * 1024 });
     rows = stdout.trim() ? JSON.parse(stdout) : [];
   } catch { return []; }
   const out: AgentInfo[] = [];
   for (const row of rows) {
     const mtime = Date.parse(String(row.last_modified_time || '').replace(' ', 'T'));
     if (!Number.isFinite(mtime) || mtime < since) continue;
-    const id = row.conversation_id;
-    const cwd = cwdFromUris(row.workspace_uris);
-    const transcript = path.join(root, 'brain', id, '.system_generated/logs/transcript.jsonl');
-    const tail = await readSlice(transcript, true, 256 * 1024).catch(() => []) as AgEntry[];
-    const lastAsst = [...tail].reverse().find(e => e.type === 'PLANNER_RESPONSE' && typeof e.content === 'string' && e.content.trim());
-    const lastText = lastAsst?.content || '';
-    const lastTool = [...tail].reverse().find(e => e.type === 'PLANNER_RESPONSE' && Array.isArray(e.tool_calls) && e.tool_calls.length)?.tool_calls?.at(-1)?.name;
-    const lastEntry = tail[tail.length - 1];
-    let title = (row.title || row.preview || '').trim();
-    if (!title) {
-      const head = await readSlice(transcript, false, 64 * 1024).catch(() => []) as AgEntry[];
-      const firstUser = head.find(e => e.type === 'USER_INPUT');
-      title = cleanUserPrompt(firstUser?.content);
-    }
-    if (!title && !lastText && !tail.length) continue;
-    const ageSec = (Date.now() - mtime) / 1000;
-    const statusUpper = String(row.status || '').toUpperCase();
-    let state: AgentState = 'idle', ask: string | undefined;
-    if ((statusUpper.includes('RUNNING') || row.not_fully_idle === 1) && ageSec < 600) state = 'working';
-    else if (statusUpper.includes('ERROR') || lastEntry?.type === 'ERROR' || lastEntry?.status === 'ERROR') {
-      state = 'error'; ask = clip(lastText || 'Antigravity hit an error.', 200);
-    } else if (statusUpper.includes('WAITING') || lastEntry?.status === 'WAITING') {
-      state = 'waiting'; ask = clip(lastText.slice(-400) || 'Antigravity is waiting for your input.', 220);
-    } else if (lastEntry?.type === 'USER_INPUT' && ageSec < 300) state = 'working';
-    else if (ageSec < 12 * 3600 && lastText.trim().endsWith('?')) {
-      state = 'waiting'; ask = clip(lastText.slice(-400), 220);
-    }
-    out.push({
-      id: 'ag:' + id, sessionId: id, kind: 'antigravity', name: nameFor(id), role: 'Antigravity', cwd,
-      buildingId: buildingFor(cwd), state, ask, title: clip(title || 'Antigravity session', 90),
-      last: clip(lastText, 260), lastTool, updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
+    const a = await antigravityAgent({
+      id: row.conversation_id, transcript: path.join(root, 'brain', row.conversation_id, '.system_generated/logs/transcript.jsonl'),
+      mtime, cwd: cwdFromUris(row.workspace_uris), title: (row.title || row.preview || '').trim(),
+      status: String(row.status || ''), notIdle: row.not_fully_idle === 1, canMessage: false,
     });
+    if (a) out.push(a);
   }
   return out;
 }
 
+/**
+ * Conversations from the Antigravity CLI (`agy`), including ones Agent Hub summoned. They live in
+ * ~/.gemini/antigravity-cli/brain/<id>/…/transcript.jsonl. The folder comes from Agent Hub's own run
+ * records first, then agy's cache/last_conversations.json (folder → latest conversation).
+ */
+async function antigravityCliAgents(since: number): Promise<AgentInfo[]> {
+  const root = path.join(HOME, '.gemini/antigravity-cli');
+  let ids: string[] = [];
+  try { ids = await fs.readdir(path.join(root, 'brain')); } catch { return []; }
+  const cwdById = new Map<string, string>();
+  try {
+    const last = JSON.parse(await fs.readFile(path.join(root, 'cache/last_conversations.json'), 'utf8')) as Record<string, string>;
+    for (const [dir, id] of Object.entries(last)) if (typeof id === 'string') cwdById.set(id, dir);
+  } catch { /* no cache yet */ }
+  for (const r of await readRunsSnapshot()) {
+    if (r.agent !== 'antigravity') continue;
+    for (const id of [r.newSessionId, r.sessionId]) if (id) cwdById.set(id, r.cwd);
+  }
+  const out: AgentInfo[] = [];
+  for (const id of ids) {
+    const transcript = path.join(root, 'brain', id, '.system_generated/logs/transcript.jsonl');
+    const st = await fs.stat(transcript).catch(() => null);
+    if (!st || st.mtimeMs < since) continue;
+    const a = await antigravityAgent({ id, transcript, mtime: st.mtimeMs, cwd: cwdById.get(id) || '', title: '', status: '', notIdle: false, canMessage: true });
+    if (a) out.push(a);
+  }
+  return out;
+}
+
+async function antigravityAgents(since: number): Promise<AgentInfo[]> {
+  const [cli, app] = await Promise.all([antigravityCliAgents(since), antigravityAppAgents(since)]);
+  const seen = new Set(cli.map(a => a.id)); // a conversation in both stores: the CLI copy can be messaged
+  return [...cli, ...app.filter(a => !seen.has(a.id))];
+}
+
 export async function listAgents(): Promise<AgentInfo[]> {
   const since = Date.now() - WINDOW_H * 3600e3;
-  const [a, b, g, ag] = await Promise.all([claudeAgents(since), codexAgents(since), geminiAgents(since), antigravityAgents(since)]);
-  const all = [...a, ...b, ...g, ...ag].sort((x, y) => x.ageSec - y.ageSec);
+  const [cc, cx, gm, agy] = await Promise.all([claudeAgents(since), codexAgents(since), geminiAgents(since), antigravityAgents(since)]);
+  const all = [...cc, ...cx, ...gm, ...agy].sort((x, y) => x.ageSec - y.ageSec);
   // stable, unique first names: on a clash, walk forward through the name list
   const taken = new Set<string>();
   for (const ag of [...all].sort((x, y) => x.id.localeCompare(y.id))) {

@@ -4,6 +4,10 @@
 - Antigravity agents: recent Antigravity conversations appear in their buildings (read-only from `~/.gemini/antigravity/conversation_summaries.db` and `brain/<id>/.system_generated/logs/transcript.jsonl`).
 - Summoning terminal can start an Antigravity agent, and messages resume an Antigravity conversation via the supported Antigravity CLI (`agy -p --output-format json [--conversation <id>]`).
 - Clear messages when `agy` is not installed yet or needs one-time sign-in.
+- Agents summoned through `agy` now appear at a desk (the CLI keeps its own store in `~/.gemini/antigravity-cli`). Desktop-app conversations are shown but answered in the app.
+- Fix: a message's progress shows only on the exact agent (provider + session) it was sent to; a summon shows as "summoning" on the building's terminal, never on another avatar.
+- Fix: run records can no longer be lost when runs start, finish or fail at the same moment; a run is saved before its CLI starts; an immediate CLI failure is recorded on that run; an unreadable run file is set aside, not overwritten.
+- Tests: `npm test` (vitest) with a temporary store and a fake CLI.
 
 ## 0.2.0 — 2026-12-10
 - Gemini CLI agents: Gemini sessions appear in their buildings; the summoning terminal can start a Gemini agent; messages resume a Gemini session.

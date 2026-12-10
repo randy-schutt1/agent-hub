@@ -10,8 +10,9 @@ export async function POST(req: Request) {
   const agent = (await listAgents()).find(a => a.id === agentId);
   if (!agent) return Response.json({ error: 'That agent is no longer in the window of recent sessions.' }, { status: 404 });
   if (!agent.cwd) return Response.json({ error: 'This session has no folder recorded.' }, { status: 400 });
+  if (agent.canMessage === false) return Response.json({ error: 'This conversation lives in the Antigravity app — open it there to reply.' }, { status: 400 });
   try {
-    const run = await startRun({ kind: 'message', agent: agent.kind, buildingId: agent.buildingId, cwd: agent.cwd, sessionId: agent.sessionId, text: String(text) });
+    const run = await startRun({ kind: 'message', agent: agent.kind, buildingId: agent.buildingId, cwd: agent.cwd, sessionId: agent.sessionId, agentId: agent.id, text: String(text) });
     return Response.json({ run });
   } catch (e) { return Response.json({ error: (e as Error).message }, { status: 500 }); }
 }
