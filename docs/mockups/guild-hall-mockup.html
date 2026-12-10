@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Hub — Guild Hall mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#14141e;font-family:VT323,monospace;color:#404050;overflow:hidden}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.room{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(940px,96vw);height:min(560px,78vh);background:repeating-linear-gradient(0deg,#d8c2a0 0 22px,#c8b088 22px 24px);border:6px solid #30304a;overflow:hidden}
+.wall{position:absolute;left:0;right:0;top:0;height:110px;background:repeating-linear-gradient(90deg,#e8dcc8 0 18px,#ddd0b8 18px 20px);border-bottom:8px solid #8a6e4c}
+.sign{position:absolute;left:50%;top:18px;transform:translateX(-50%);font-family:Silkscreen;font-size:14px;background:#c08a54;color:#fff8e6;border:4px solid #3b2a1a;padding:4px 14px}
+.backdoor{position:absolute;right:60px;top:56px;width:44px;height:54px;background:#5a3a24;border:4px solid #3b2a1a}
+.shelf{position:absolute;left:40px;top:30px;width:90px;height:70px;background:#9a6a44;border:3px solid #6e4a2c}
+.rug{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);width:420px;height:120px;background:#8a3a4a;border:6px solid #6a2a3a;border-radius:6px}
+.door{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:60px;height:14px;background:#c84040}
+.desk{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:150px;height:34px;background:#b8814c;border:3px solid #2a2a3a}
+/* css pixel person */
+.pp{width:36px;height:46px;position:relative}
+.pp i{position:absolute;display:block}
+.pp .h{left:6px;top:0;width:24px;height:14px;background:var(--hair);border-radius:6px 6px 0 0;box-shadow:0 0 0 2px #2a2a3a}
+.pp .f{left:8px;top:10px;width:20px;height:14px;background:var(--skin);box-shadow:0 0 0 2px #2a2a3a}
+.pp .f:before,.pp .f:after{content:"";position:absolute;top:5px;width:3px;height:4px;background:#26263a}
+.pp .f:before{left:4px}.pp .f:after{right:4px}
+.pp .b{left:6px;top:24px;width:24px;height:14px;background:var(--shirt);box-shadow:0 0 0 2px #2a2a3a}
+.pp .l{left:10px;top:38px;width:16px;height:8px;background:var(--pants);box-shadow:0 0 0 2px #2a2a3a}
+.npc{position:absolute;display:flex;flex-direction:column;align-items:center;transition:left .9s linear,top .9s linear,opacity .4s}
+.npc .tag{font-family:Silkscreen;font-size:10px;background:#2a2a3a;color:#fff;padding:1px 5px;margin-bottom:2px;white-space:nowrap}
+.npc .spec{font-family:Silkscreen;font-size:9px;background:#ffd23f;color:#2a2a3a;border:2px solid #2a2a3a;padding:0 4px;margin-bottom:3px;white-space:nowrap}
+.npc .busy{font-size:15px;color:#fff;background:rgba(0,0,0,.45);padding:0 4px;margin-top:2px;white-space:nowrap}
+.npc.sel .pp{animation:hop .5s infinite alternate}
+.npc.sel:before{content:"▼";position:absolute;top:-22px;font-size:18px;color:#e04848;animation:hop .5s infinite alternate}
+@keyframes hop{to{transform:translateY(-4px)}}
+.you{left:calc(50% - 18px);top:210px}
+.gba{background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35)}
+#dlg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(780px,94vw);padding:12px 20px 14px;font-size:27px;text-shadow:2px 2px 0 #d4d4cc}
+#dlg .nm{font-family:Silkscreen;font-size:12px;color:#3d6ab0;text-shadow:none}
+#dlg .opts{display:flex;gap:6px 22px;flex-wrap:wrap;margin-top:6px;font-size:23px}
+#dlg .opts button{padding-left:22px}
+#dlg .opts button.sel{padding-left:0}
+#dlg .opts button.sel:before{content:"▶ "}
+#dlg textarea{width:100%;font:inherit;font-size:22px;border:3px solid #2a2a3a;border-radius:6px;padding:4px 8px;margin-top:6px}
+#pick{position:fixed;right:3vw;top:8vh;width:330px;max-height:70vh;overflow:auto;padding:10px 14px;display:none}
+#pick.on{display:block}
+#pick h3{font-family:Silkscreen;font-size:12px;color:#3d6ab0;margin-bottom:6px}
+#pick li{list-style:none;padding:2px 6px;border-radius:5px;cursor:pointer;font-size:22px;display:flex;justify-content:space-between}
+#pick li.sel{background:#dfe8f8}
+#pick li.sel:before{content:"▶ "}
+#pick small{color:#888;font-size:18px}
+.toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-120px);transition:transform .3s;background:#222;color:#fff;border:2px solid #ffd23f;border-radius:8px;padding:8px 14px;font-size:21px}
+.toast.on{transform:translate(-50%,0)}
+.note{position:fixed;top:10px;left:10px;font-family:Silkscreen;font-size:11px;background:#fff;border:3px solid #222;border-radius:6px;padding:4px 10px;box-shadow:0 3px 0 #222;max-width:40vw}
+.restart{position:fixed;top:10px;right:10px;font-family:Silkscreen;font-size:11px;background:#ffd23f;border:3px solid #222;border-radius:6px;padding:4px 10px}
+</style>
+</head>
+<body>
+<div class="note">Guild Hall, The Forge. Click the Guildmaster (or press Space). Arrows/click to choose · Enter to confirm.</div>
+<button class="restart" onclick="location.reload()">↺ restart</button>
+<div class="room" id="room">
+  <div class="wall"><div class="sign">⚜ GUILD HALL</div><div class="shelf"></div><div class="backdoor" title="agents come out of here"></div></div>
+  <div class="desk"></div>
+  <div class="rug"></div>
+  <div class="door"></div>
+</div>
+<div id="dlg" class="gba"><div class="nm" id="nm"></div><div id="tx"></div><div class="opts" id="op"></div></div>
+<div id="pick" class="gba"><h3 id="pickT"></h3><ul id="pickL"></ul></div>
+<div class="toast" id="toast"></div>
+<script>
+const ROSTER=[
+ {name:'Quinn',spec:'Frontend',cli:'Claude Code',look:['#e0ac69','#2b1d14','#4f8fd8','#2d3550'],on:['Quran Class Mastery','Hifdh Platform']},
+ {name:'Cleo',spec:'Marketing',cli:'Claude Code',look:['#f1c27d','#b5562a','#14a394','#24433f'],on:['BrightWave HQ']},
+ {name:'Walt',spec:'Lead ops',cli:'Codex',look:['#ffdbac','#8a8a8a','#d9803e','#4a3a2a'],on:['WDW Acquisition']},
+ {name:'Iris',spec:'Study coach',cli:'Antigravity',look:['#c68642','#1a1a1a','#8e6fd8','#3a2f55'],on:[]},
+ {name:'Zaid',spec:'Health apps',cli:'Claude Code',look:['#8d5524','#2a160c','#3fae6a','#2a3a2e'],on:[]},
+ {name:'Noor',spec:'Research',cli:'Gemini',look:['#f5d0a9','#6b3e26','#c9a227','#2c2c44'],on:[]}
+];
+const TOWNS={Taqwa:['99 Names','Hifdh Platform','Quran Class Mastery','Arabic Learning','Maktabah','Masjid Calendar'],Jasad:['Jasad Command Center','Jasad Tracker'],Ilm:['ISO NE Interview Prep','LLM Engineering Lab','Writing'],Amanah:['BrightWave HQ','Content Forge','WDW Acquisition','JobPilot','Video Studio'],Forge:['Forge Portal','Agent Hub','Claude Skills']};
+const pp=l=>`<div class="pp" style="--skin:${l[0]};--hair:${l[1]};--shirt:${l[2]};--pants:${l[3]}"><i class="h"></i><i class="f"></i><i class="b"></i><i class="l"></i></div>`;
+const room=document.getElementById('room');
+function npc(html,left,top,cls=''){const d=document.createElement('div');d.className='npc '+cls;d.style.left=left+'px';d.style.top=top+'px';d.innerHTML=html;room.appendChild(d);return d}
+const gm=npc(`<div class="tag">GUILDMASTER</div>${pp(['#d9a066','#5a3a8a','#7a3a2a','#3a3320'])}`,room.clientWidth/2-18,96);
+gm.style.cursor='pointer';gm.onclick=()=>stage==='idle'&&talk();
+const you=npc(pp(['#f1c27d','#3b2416','#e74c3c','#2c3e70']),room.clientWidth/2-18,room.clientHeight-140);
+let stage='idle',opts=[],sel=0,agents=[],aSel=0,chosen=null,town=null,place=null;
+function say(name,text,options){nm.textContent=name;tx.innerHTML=text;opts=options||[];sel=0;drawOpts()}
+function drawOpts(){op.innerHTML=opts.map((o,i)=>`<button class="${i===sel?'sel':''}" onclick="sel=${i};pickOpt()">${o[0]}</button>`).join('')}
+function pickOpt(){opts[sel]&&opts[sel][1]()}
+say('','The Guild Hall. The Guildmaster is at the desk.',[['Talk to the Guildmaster',talk]]);
+function talk(){stage='menu';say('Guildmaster','Welcome back. Who should we send out today?',[['Deploy an agent',lineUp],['Recruit a new agent',()=>say('Guildmaster','(Opens a short form: name, specialty, default CLI, persona, look.)',[['Back',talk]])],['Who’s where?',whosWhere],['Bye',()=>{stage='idle';say('','The Guildmaster nods.',[['Talk again',talk]])}]])}
+function whosWhere(){say('Guildmaster',ROSTER.map(a=>`<b>${a.name}</b> (${a.spec}): ${a.on.length?a.on.join(', '):'<i>free</i>'}`).join(' · '),[['Back',talk]])}
+function lineUp(){
+  stage='lineup';
+  if(!agents.length){
+    const w=room.clientWidth, gap=Math.min(130,(w-120)/ROSTER.length);
+    agents=ROSTER.map((a,i)=>{const d=npc(`<div class="spec">${a.spec}</div><div class="tag">${a.name}</div>${pp(a.look)}<div class="busy">${a.on.length?`on ${a.on.length}`:'free'}</div>`,w-90,60,'');d.style.opacity=0;
+      setTimeout(()=>{d.style.opacity=1;d.style.left=(60+i*gap)+'px';d.style.top='250px'},150+i*220);d.onclick=()=>{if(stage==='lineup'){aSel=i;markSel();choose()}};return d});
+  }
+  aSel=0;setTimeout(markSel,150+ROSTER.length*220);
+  say('Guildmaster','Here’s the roster. Pick who to send — ← → to look, Enter to choose.',[['Choose',choose],['Back',()=>{clearSel();talk()}]]);
+}
+function markSel(){agents.forEach((d,i)=>d.classList.toggle('sel',i===aSel));const a=ROSTER[aSel];if(stage==='lineup')tx.innerHTML=`<b>${a.name}</b> · ${a.spec} · ${a.cli} — ${a.on.length?`working on ${a.on.join(', ')}`:'free right now'}.`}
+function clearSel(){agents.forEach(d=>d.classList.remove('sel'))}
+function choose(){chosen=ROSTER[aSel];stage='town';showPick('WHICH TOWN?',Object.keys(TOWNS).map(t=>[t,`${TOWNS[t].length} places`]),t=>{town=t;stage='place';showPick(`WHERE IN ${t.toUpperCase()}?`,TOWNS[t].filter(p=>!chosen.on.includes(p)).map(p=>[p,'']),p=>{place=p;hidePick();prompt()})});
+  say(chosen.name,`Where to? (pick a town on the right)`,[['Back',()=>{hidePick();lineUp()}]])}
+let pickItems=[],pickSel=0,pickFn=null;
+function showPick(title,items,fn){pickT.textContent=title;pickItems=items;pickSel=0;pickFn=fn;pick.classList.add('on');drawPick()}
+function drawPick(){pickL.innerHTML=pickItems.map((it,i)=>`<li class="${i===pickSel?'sel':''}" onclick="pickSel=${i};pickFn(pickItems[${i}][0])"><span>${it[0]}</span><small>${it[1]}</small></li>`).join('')}
+function hidePick(){pick.classList.remove('on')}
+function prompt(){stage='prompt';say(chosen.name,`Off to <b>${place}</b> (${town}). What should I do there?<textarea id="ta" rows="2" placeholder="e.g. Fix the reconnect bug and open a PR"></textarea>`,[['Deploy!',deploy],['Back',choose]]);setTimeout(()=>document.getElementById('ta').focus(),50)}
+function deploy(){
+  const task=(document.getElementById('ta')||{}).value||'(introduce yourself and wait)';
+  stage='deploying';const d=agents[aSel];d.classList.remove('sel');
+  d.style.left=(room.clientWidth/2-18)+'px';d.style.top=(room.clientHeight-50)+'px';setTimeout(()=>d.style.opacity=0,900);
+  chosen.on.push(place);d.querySelector('.busy').textContent=`on ${chosen.on.length}`;
+  toast.innerHTML=`🚀 ${chosen.name} deployed to ${place} — “${task.slice(0,50)}”. Their terminal shows ${chosen.name.toUpperCase()} ARRIVING.`;toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),4500);
+  say('Guildmaster',`${chosen.name} is on the way to ${place}. Anyone else?`,[['Deploy another',()=>{d.style.opacity=1;d.style.left=(60+aSel*Math.min(130,(room.clientWidth-120)/ROSTER.length))+'px';d.style.top='250px';lineUp()}],['Done',()=>{agents.forEach(x=>{x.style.opacity=0});setTimeout(()=>{agents.forEach(x=>x.remove());agents=[]},500);talk()}]]);
+}
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='TEXTAREA'){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();deploy()}return}
+  if(pick.classList.contains('on')&&['ArrowUp','ArrowDown','Enter'].includes(e.key)){e.preventDefault();if(e.key==='Enter')pickFn(pickItems[pickSel][0]);else{pickSel=(pickSel+(e.key==='ArrowDown'?1:pickItems.length-1))%pickItems.length;drawPick()}return}
+  if(stage==='lineup'&&['ArrowLeft','ArrowRight'].includes(e.key)){aSel=(aSel+(e.key==='ArrowRight'?1:ROSTER.length-1))%ROSTER.length;markSel();return}
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();sel=(sel+(['ArrowRight','ArrowDown'].includes(e.key)?1:opts.length-1))%opts.length;drawOpts()}
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();if(stage==='lineup')choose();else pickOpt()}
+});
+</script>
+</body>
+</html>

@@ -127,6 +127,7 @@ export const TOWNS: Town[] = [
     desc: 'Where the tools that build and run your agents are made.', roofs: ['#a8442e', '#6a6a78', '#8a3a2a'],
     groups: [{
       items: [
+        b('Guild Hall'), // no folder: the Guildmaster deploys roster agents from here
         b('Forge Portal', P + 'forge/portfolio/forge-portal', P + 'forge'),
         b('Agent Hub', P + 'apps/agent-hub'),
         b('Claude Skills', P + 'forge/claude-skills', '.claude/skills'),
@@ -159,6 +160,7 @@ export const EDGES: [string, 'N' | 'S' | 'E' | 'W', string][] = [
 ];
 
 export const LOST_AND_FOUND = 'forge:lost-found';
+export const GUILD_HALL = 'forge:guild-hall';
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const buildingId = (townId: string, name: string) => `${townId}:${slug(name)}`;
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-12-10
+- Guild Hall in The Forge: talk to the Guildmaster to deploy an agent — your roster lines up with their specialties, you pick one, pick a town and a place, give them their prompt, and they head out (the target's terminal shows “<NAME> ARRIVING”). Also: Recruit (opens the Roster Book's new-agent form) and Who's where.
+- Agents have a short specialty, editable in the Roster Book.
+
 ## 0.5.1 — 2026-12-10
 - Fix: the model a Codex session ran is confirmed even after a long turn (its `turn_context` can sit far before the end of the log; the whole log is read in that case, once per change).
 - Fix: the Roster Book message box uses the full row width (it was squeezed to ~35 px).

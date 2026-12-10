@@ -7,7 +7,7 @@ type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
 type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean; model: string | null } | null;
 type AsgRun = { id: string; kind: 'message' | 'summon'; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; startedAt: string };
 type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null };
-type RAgent = { id: string; name: string; provider: Provider; persona: string; look: Look; assignments: Asg[] };
+type RAgent = { id: string; name: string; provider: Provider; persona: string; specialty?: string; look: Look; assignments: Asg[] };
 type Free = { id: string; name: string; role: string; kind: Provider; title: string; state: string; ageSec: number; buildingName: string; town: string };
 type Bld = { id: string; name: string; town: string; district?: string; hasFolder: boolean };
 type Data = { agents: RAgent[]; freelancers: Free[]; buildings: Bld[]; providers: Provider[] };
@@ -38,8 +38,8 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
   focus?: string | null; onClose(): void; onGoAgent(agentId: string): void; onGoBuilding(buildingId: string): void; onChanged(): void;
 }) {
   const [data, setData] = useState<Data | null>(null);
-  const [sel, setSel] = useState<string | null>(focus ?? null);
-  const [mode, setMode] = useState<'view' | 'new' | 'edit' | 'assign' | 'retire'>('view');
+  const [sel, setSel] = useState<string | null>(focus === 'new' ? null : focus ?? null);
+  const [mode, setMode] = useState<'view' | 'new' | 'edit' | 'assign' | 'retire'>(focus === 'new' ? 'new' : 'view');
   const [err, setErr] = useState('');
   const [msgFor, setMsgFor] = useState<string | null>(null);
 
@@ -66,7 +66,7 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
           {data?.agents.map(a => (
             <div key={a.id} className={'ag' + (agent?.id === a.id && mode !== 'new' ? ' sel' : '')} onClick={() => { setSel(a.id); setMode('view'); setErr(''); }}>
               <Person look={a.look} />
-              <div>{a.name} <span className={'dot ' + worst(a)} /><small>{a.assignments.length} project{a.assignments.length === 1 ? '' : 's'} · {CLI[a.provider]}</small></div>
+              <div>{a.name} <span className={'dot ' + worst(a)} /><small>{a.specialty ? `${a.specialty} · ` : ''}{a.assignments.length} project{a.assignments.length === 1 ? '' : 's'} · {CLI[a.provider]}</small></div>
             </div>
           ))}
           {data && !data.agents.length && <p className="empty">No named agents yet. Create one, or adopt a freelancer below.</p>}
@@ -88,7 +88,7 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
                 : (
                   <div className="hero">
                     <Person look={agent.look} big />
-                    <div><b>{agent.name.toUpperCase()}</b><p>{agent.persona || <i>No persona yet.</i>}</p><p><span className="cli">default: {CLI[agent.provider]}</span></p></div>
+                    <div><b>{agent.name.toUpperCase()}</b><p>{agent.persona || <i>No persona yet.</i>}</p><p>{agent.specialty && <span className="spec">{agent.specialty}</span>} <span className="cli">default: {CLI[agent.provider]}</span></p></div>
                   </div>
                 )}
               <h2>ASSIGNMENTS <button className="btn" onClick={() => setMode(mode === 'assign' ? 'view' : 'assign')}>+ Assign</button></h2>
@@ -165,8 +165,9 @@ function Row({ s, open, onToggle, onSend, onGo, onEnd }: { s: Asg; open: boolean
   );
 }
 
-function AgentForm({ providers, initial, onSave, onCancel }: { providers: Provider[]; initial?: RAgent; onSave(v: { name: string; provider: Provider; persona: string; look: Look }): void; onCancel(): void }) {
+function AgentForm({ providers, initial, onSave, onCancel }: { providers: Provider[]; initial?: RAgent; onSave(v: { name: string; specialty: string; provider: Provider; persona: string; look: Look }): void; onCancel(): void }) {
   const [name, setName] = useState(initial?.name ?? '');
+  const [specialty, setSpecialty] = useState(initial?.specialty ?? '');
   const [provider, setProvider] = useState<Provider>(initial?.provider ?? 'claude');
   const [persona, setPersona] = useState(initial?.persona ?? '');
   const [look, setLook] = useState<Look>(() => initial?.look ?? LOOKS[Math.floor(Math.random() * LOOKS.length)]);
@@ -176,13 +177,14 @@ function AgentForm({ providers, initial, onSave, onCancel }: { providers: Provid
         <Person look={look} big />
         <div className="fields">
           <label>Name<input autoFocus value={name} maxLength={24} onChange={e => setName(e.target.value)} placeholder="e.g. Quinn" /></label>
+          <label>Specialty<input value={specialty} maxLength={24} onChange={e => setSpecialty(e.target.value)} placeholder="e.g. Frontend, Marketing, Research" /></label>
           <label>Default CLI<select value={provider} onChange={e => setProvider(e.target.value as Provider)}>{providers.map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select></label>
           <button className="btn o" onClick={() => setLook(LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length])}>Change look</button>
         </div>
       </div>
       <label>Persona <small>(sent as the first prompt of every new assignment)</small>
         <textarea value={persona} maxLength={600} rows={3} onChange={e => setPersona(e.target.value)} placeholder="e.g. Careful engineer. Tests first, small PRs, explains trade-offs." /></label>
-      <div className="row"><button className="btn" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), provider, persona, look })}>{initial ? 'Save' : 'Create'}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
+      <div className="row"><button className="btn" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), specialty: specialty.trim(), provider, persona, look })}>{initial ? 'Save' : 'Create'}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
     </div>
   );
 }

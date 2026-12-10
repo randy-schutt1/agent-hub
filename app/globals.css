@@ -108,3 +108,13 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 .pp .f:before{left:4px}.pp .f:after{right:4px}
 .pp .b{left:6px;top:24px;width:24px;height:14px;background:var(--shirt);box-shadow:0 0 0 2px #2a2a3a}
 .pp .l{left:10px;top:38px;width:16px;height:8px;background:var(--pants);box-shadow:0 0 0 2px #2a2a3a}
+#roster .spec,.spec{font-family:var(--font-pixel);font-size:10px;background:#ffd23f;border:2px solid #2a2a3a;border-radius:4px;padding:0 5px;white-space:nowrap}
+/* guild hall place picker */
+#pick{position:fixed;right:3vw;top:9vh;width:min(340px,90vw);max-height:62vh;overflow:auto;padding:10px 14px;display:none;z-index:15;background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35);color:#404050}
+#pick.on{display:block}
+#pick h3{font-family:var(--font-pixel);font-size:12px;color:#3d6ab0;margin-bottom:6px}
+#pick ul{list-style:none}
+#pick li{padding:2px 6px 2px 22px;border-radius:5px;cursor:pointer;font-size:22px;display:flex;justify-content:space-between;gap:8px}
+#pick li.sel{background:#dfe8f8;padding-left:6px}
+#pick li.sel:before{content:"▶ "}
+#pick small{color:#888;font-size:18px;white-space:nowrap}

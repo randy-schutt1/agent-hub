@@ -20,6 +20,8 @@ export type Assignment = {
 };
 export type RosterAgent = {
   id: string; name: string; provider: Provider; persona: string; look: Look;
+  /** short tag shown above the agent in the Guild Hall line-up, e.g. "Frontend" */
+  specialty?: string;
   createdAt: string; retiredAt?: string; assignments: Assignment[];
 };
 export type Roster = { version: 1; agents: RosterAgent[] };
@@ -96,19 +98,20 @@ function uniqueName(r: Roster, name: string, except?: string) {
   if (dupe) throw new RosterError(`There is already a ${dupe.name} on the roster.`, 409);
 }
 
-export const createAgent = (input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown }) => withRoster(r => {
+export const createAgent = (input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown; specialty?: unknown }) => withRoster(r => {
   const name = clean(input.name, 24); uniqueName(r, name);
   const look = Array.isArray(input.look) && input.look.length === 4 ? input.look as Look : LOOKS[r.agents.length % LOOKS.length];
-  const a: RosterAgent = { id: randomUUID().slice(0, 8), name, provider: provider(input.provider), persona: clean(input.persona, 600), look, createdAt: now(), assignments: [] };
+  const a: RosterAgent = { id: randomUUID().slice(0, 8), name, provider: provider(input.provider), persona: clean(input.persona, 600), specialty: clean(input.specialty, 24), look, createdAt: now(), assignments: [] };
   r.agents.push(a);
   return a;
 });
 
-export const updateAgent = (id: string, input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown }) => withRoster(r => {
+export const updateAgent = (id: string, input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown; specialty?: unknown }) => withRoster(r => {
   const a = find(r, id);
   if (input.name !== undefined) { const n = clean(input.name, 24); uniqueName(r, n, id); a.name = n; }
   if (input.provider !== undefined) a.provider = provider(input.provider);
   if (input.persona !== undefined) a.persona = clean(input.persona, 600);
+  if (input.specialty !== undefined) a.specialty = clean(input.specialty, 24);
   if (Array.isArray(input.look) && input.look.length === 4) a.look = input.look as Look;
   return a;
 });
