@@ -1,12 +1,25 @@
 #!/usr/bin/env node
 // Stand-in for the claude CLI in tests. Behaviour comes from FAKE_MODE:
-//   ok (default) – waits 10–200 ms, prints Claude-style JSON echoing the prompt and session
-//   fail         – prints garbage and exits 1
+//   ok (default)    – waits 10–200 ms, prints Claude-style JSON echoing the prompt and session, with
+//                     modelUsage naming the --model it was given (or FAKE_RAN_MODEL: a different model ran)
+//   fail            – prints garbage and exits 1
+//   model-rejected  – Claude-style error result for the requested model
+// FAKE_ARGS_FILE, when set, receives the argv as JSON.
+import fs from 'node:fs';
 const args = process.argv.slice(2);
+if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(process.env.FAKE_ARGS_FILE, JSON.stringify(args));
 const prompt = args[args.indexOf('-p') + 1] ?? '';
 const resume = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null;
+const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : 'claude-cli-default';
 const mode = process.env.FAKE_MODE || 'ok';
 if (mode === 'fail') { process.stdout.write('not json at all'); process.exit(1); }
+if (mode === 'model-rejected') {
+  // like the real CLI (2026-12-10): the error result still reports usage by its helper model
+  process.stdout.write(JSON.stringify({ is_error: true, result: `There's an issue with the selected model (${model}). It may not exist or you may not have access to it.`, session_id: resume || 'x', modelUsage: { 'claude-haiku-5-5': { outputTokens: 12 } } }) + '\n');
+  process.exit(1);
+}
+const ran = process.env.FAKE_RAN_MODEL || model;
 setTimeout(() => {
-  process.stdout.write(JSON.stringify({ is_error: false, result: `ok:${prompt}`, session_id: resume || `new-${prompt}` }) + '\n');
+  process.stdout.write(JSON.stringify({ is_error: false, result: `ok:${prompt}`, session_id: resume || `new-${prompt}`,
+    modelUsage: { [ran]: { outputTokens: 120 }, 'claude-haiku-helper': { outputTokens: 3 } } }) + '\n');
 }, 10 + Math.floor(Math.random() * 190));

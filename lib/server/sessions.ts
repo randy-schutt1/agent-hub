@@ -199,7 +199,7 @@ function readableError(msg: string) {
 
 /* ---------- Gemini CLI ---------- */
 // Chats live in ~/.gemini/tmp/<project>/chats/session-*.jsonl; <project>/.project_root holds the folder.
-type GEntry = { type?: string; sessionId?: string; content?: unknown; $set?: { summary?: string } };
+type GEntry = { type?: string; sessionId?: string; content?: unknown; model?: string; $set?: { summary?: string } };
 async function geminiAgents(since: number): Promise<AgentInfo[]> {
   const root = path.join(HOME, '.gemini/tmp');
   const out: AgentInfo[] = [];
@@ -240,6 +240,8 @@ async function parseGemini(file: string, mtime: number, cwd: string): Promise<Ag
     id: 'gm:' + sessionId, sessionId, kind: 'gemini', name: nameFor(sessionId), role: 'Gemini', cwd,
     buildingId: buildingFor(cwd), state, ask, title: clip(summary || textOf(firstUser?.content) || 'Gemini session', 90),
     last: clip(lastText, 260), lastFull: lastText.slice(0, FULL_MAX), updatedAt: new Date(mtime).toISOString(), ageSec: Math.round(ageSec),
+    // the model Gemini recorded on its latest reply (confirms what actually ran)
+    model: [...turns].reverse().find(e => e.type === 'gemini' && typeof e.model === 'string')?.model,
   };
 }
 

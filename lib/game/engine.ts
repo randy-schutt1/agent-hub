@@ -2,6 +2,7 @@
 import { TOWNS as TOWN_DEFS, EDGES, GUILD_HALL, buildingId, slug } from '@/lib/towns';
 import { activeMessageFor, pendingSummons, runTarget } from '@/lib/attribution';
 import { LOOKS } from '@/lib/looks';
+import { isModelId, isPickProvider, modelLabel, resolveModel, SOURCE_LABEL } from '@/lib/models';
 
 export function startGame(opts) {
 const FP = opts.fonts.pixel, FT = opts.fonts.text;
@@ -483,32 +484,55 @@ function signInfo(l){if(l.id===GUILD_HALL)return say('Guild Hall',`The Guildmast
   say(l.name+(l.district?` · ${l.district}`:''),(xs.length?xs.map(a=>`${a.name} — ${stateWord(a)}`).join(' · '):'Nobody works here yet. Go in and use the terminal to summon an agent.')+(pend?` · ${pend} new agent${pend>1?'s':''} on the way`:''))}
 const stateWord=a=>({working:'working',waiting:'needs you',idle:'free',error:'stuck',paused:'paused'})[a.state];
 // the model: what Agent Hub asked for while a run is going, then what the session confirmed
+/* ---------- model for one run: default (agent → Hub → CLI) or a choice; never saved as a default ---------- */
+let MODELS=null,modelsAt=0;
+async function getModels(){if(!MODELS||Date.now()-modelsAt>300e3){MODELS=await api.models();modelsAt=Date.now()}return MODELS}
+const CLIN={claude:'Claude Code',codex:'Codex',gemini:'Gemini',antigravity:'Antigravity'};
+const agentDefaultOf=a=>RLIST.find(r=>r.id===a.rosterId)?.models?.[a.kind];
+const lastRunOf=a=>RUNS.filter(r=>runTarget(r)===a.id).pop();
+function chooseModel(provider,agentDefault,who,onPick,back){
+  if(!isPickProvider(provider))return onPick('');
+  say(who,'Which model for this run?',[{label:'Back',fn:()=>{closePick();back()}}]);
+  getModels().then(rep=>{
+    const r=rep[provider],d=resolveModel(undefined,agentDefault,r.hubDefault);
+    say(who,`Which model for this run? ${r.verified?`(from your ${CLIN[provider]} account)`:`(${CLIN[provider]} can’t list your models: these ran on this Mac, or type one)`}`,[{label:'Back',fn:()=>{closePick();back()}}]);
+    const items=[{label:`Default: ${d.model||'CLI default'}`,sub:d.source==='cli'?'':SOURCE_LABEL[d.source],fn:()=>{closePick();onPick('')}},
+      ...r.models.map(m=>({label:m.id,sub:m.note||(m.label&&m.label!==m.id?m.label:''),fn:()=>{closePick();onPick(m.id)}})),
+      ...(r.verified?[]:[{label:'Custom model id…',sub:'',fn:()=>{closePick();ask(who,`Type the ${CLIN[provider]} model id. If ${CLIN[provider]} can’t use it, the run fails with its error — nothing switches automatically.`,v=>{
+        if(isModelId(v))onPick(v);else say(who,'That isn’t a valid model id.',[{label:'Try again',fn:()=>chooseModel(provider,agentDefault,who,onPick,back)},{label:'Back',fn:back}])},'model id')}}])];
+    openPick(`MODEL · ${CLIN[provider].toUpperCase()}`,items,()=>{closePick();back()});
+  }).catch(e=>say(who,`Couldn’t load the model list (${e.message}).`,[{label:'Use the default',fn:()=>onPick('')},{label:'Back',fn:back}]));
+}
 const modelTag=a=>{const r=runFor(a);return r?(r.model?` · ${r.model} (requested)`:''):a.model?` · ${a.model}`:''};
 async function readLast(a){say(a.name,'…');const r=await api.reply(a.id).catch(()=>null);
   say(a.name,(r&&r.text)||a.last||'Nothing yet.',[{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])}
 function talkTo(a){
-  const run=runFor(a);
-  const head=run?`I’m on it — working on your message: “${run.text.slice(0,80)}”`
+  const run=runFor(a),last=lastRunOf(a),failed=!run&&last&&last.status==='failed'?last:null;
+  const head=failed?`My last run failed: ${String(failed.result||'no error message').slice(0,160)}`:run?`I’m on it — working on your message: “${run.text.slice(0,80)}”`
     :(a.state==='waiting'||a.state==='error')?a.ask
     :a.state==='working'?`Working on: ${a.title}${a.lastTool?` (using ${a.lastTool})`:''}.`
     :(a.last||a.title);
   say(`${a.name} · ${a.role}${modelTag(a)}`,head,[
     a.canMessage===false?{label:'Reply in Antigravity',fn:()=>say(a.name,'This conversation lives in the Antigravity app — open it there to reply. Agents you summon here can be messaged from Agent Hub.')}:
     {label:a.state==='waiting'||a.state==='error'?'Answer':'Send a message',fn:()=>ask(a.name,a.state==='waiting'||a.state==='error'?a.ask:`What should I do next? (${a.role} will pick it up in the background)`,v=>tell(a,v))},
-    {label:'Status?',fn:()=>say(a.name,`${a.title}. Last update ${ago(a.ageSec)}. Folder: ${a.cwd.replace(/^\/Users\/[^/]+/,'~')}`,[{label:'Last thing I said',fn:()=>readLast(a)},{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},
+    ...(failed?[{label:'Retry',fn:()=>chooseModel(a.kind,agentDefaultOf(a),a.name,async m=>{say(a.name,'…');
+      try{await api.retry(failed.id,m);say(a.name,'Retrying in the background — you’ll get a toast when I’m done.');sync()}catch(e){say(a.name,`Couldn’t retry: ${e.message}`)}},()=>talkTo(a))}]:[]),
+    {label:'Status?',fn:()=>say(a.name,`${a.title}. Model: ${modelLabel(last,a.model)||'unknown'}. Last update ${ago(a.ageSec)}. Folder: ${a.cwd.replace(/^\/Users\/[^/]+/,'~')}`,[{label:'Last thing I said',fn:()=>readLast(a)},{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},
     ...(a.rosterId?[{label:'Open in roster',fn:()=>{closeDlg();opts.onRoster(a.rosterId)}}]:[]),
     {label:'Bye',fn:closeDlg}]);
 }
-async function tell(a,v){say(a.name,'…');
-  try{await api.send(a.id,v);say(a.name,`Got it. I’ll work on that in the background — you’ll get a toast when I reply.`);sync()}
+function tell(a,v){chooseModel(a.kind,agentDefaultOf(a),a.name,m=>sendTo(a,v,m),()=>talkTo(a))}
+async function sendTo(a,v,m){say(a.name,'…');
+  try{await api.send(a.id,v,m);say(a.name,`Got it. I’ll work on that in the background — you’ll get a toast when I reply.`);sync()}
   catch(e){say(a.name,`I couldn’t start: ${e.message}`)}
 }
 function summon(){
   const here=AG.filter(a=>a.loc===cur.id);
-  const go=agent=>ask('Terminal',`What should the new ${({codex:'Codex',gemini:'Gemini',antigravity:'Antigravity'})[agent]||'Claude Code'} agent work on in ${cur.name}?`,async task=>{
+  const go=agent=>ask('Terminal',`What should the new ${({codex:'Codex',gemini:'Gemini',antigravity:'Antigravity'})[agent]||'Claude Code'} agent work on in ${cur.name}?`,task=>chooseModel(agent,undefined,'Terminal',m=>doSummon(task,agent,m),summon));
+  const doSummon=async(task,agent,m)=>{
     say('Terminal','Summoning…');
-    try{await api.summon(cur.id,task,agent);say('Terminal',`✨ Summoned! The new agent will take a desk here within a few seconds.`);timers.push(setTimeout(sync,4000))}
-    catch(e){say('Terminal',`Couldn’t summon: ${e.message}`)}});
+    try{await api.summon(cur.id,task,agent,m);say('Terminal',`✨ Summoned! The new agent will take a desk here within a few seconds.`);timers.push(setTimeout(sync,4000))}
+    catch(e){say('Terminal',`Couldn’t summon: ${e.message}`)}};
   const pend=pendingAt(cur.id).length;
   say('Terminal',`SUMMONING TERMINAL — ${cur.name}. ${here.length?`${here.length} agent${here.length>1?'s':''} here.`:'Nobody here yet.'}${pend?` ${pend} on the way.`:''} Summon a new agent?`,[
    {label:'Claude Code',fn:()=>go('claude')},{label:'Codex',fn:()=>go('codex')},{label:'Gemini',fn:()=>go('gemini')},{label:'Antigravity',fn:()=>go('antigravity')},{label:'Cancel',fn:closeDlg}]);
@@ -692,12 +716,12 @@ function pickTownFor(){
 }
 function promptFor(r,l){
   guild.mode='prompt';
-  ask(r.name,`Off to ${l.name} (${MAPS[l.town].town.short}). What should I do there?`,task=>doDeploy(r,l,task),'Type the task, then Enter');
+  ask(r.name,`Off to ${l.name} (${MAPS[l.town].town.short}). What should I do there?`,task=>chooseModel(r.provider,r.models?.[r.provider],r.name,m=>doDeploy(r,l,task,m),()=>promptFor(r,l)),'Type the task, then Enter');
 }
-async function doDeploy(r,l,task){
+async function doDeploy(r,l,task,m){
   say(r.name,'…');
   try{
-    await api.assign(r.id,l.id,task);
+    await api.assign(r.id,l.id,task,m);
     const it=guild.line.find(x=>x.r.id===r.id);if(it){it.leaving=true;it.tx=6*TS;it.ty=9*TS}
     r.on=[...r.on,l.id];guild.mode=null;
     toast(`🚀 ${r.name} deployed to ${l.name}`,null,l);timers.push(setTimeout(sync,1500));
