@@ -7,6 +7,7 @@ import {
   personaPrompt, reserveAssignment, retireAgent, updateAgent, withRoster,
 } from '@/lib/server/roster';
 import { agentKey, runTarget, type Provider } from '@/lib/attribution';
+import { ModelError, modelFields } from '@/lib/server/modelpick';
 import { TOWNS, allBuildings } from '@/lib/towns';
 
 const TOWN = Object.fromEntries(TOWNS.map(t => [t.id, t.short]));
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
         return {
           ...s, ...place(s.buildingId), agentId: key,
           live: liveAgent ? { state: liveAgent.state, title: liveAgent.title, last: liveAgent.last, ask: liveAgent.ask, ageSec: liveAgent.ageSec, canMessage: liveAgent.canMessage !== false, model: liveAgent.model ?? null } : null,
-          run: run ? { id: run.id, kind: run.kind, status: run.status, result: run.result, model: run.model ?? null, startedAt: run.startedAt } : null,
+          run: run ? { id: run.id, kind: run.kind, status: run.status, result: run.result, model: run.model ?? null, modelSource: run.modelSource ?? null, ranModel: run.ranModel ?? null, startedAt: run.startedAt } : null,
         };
       }),
     })),
@@ -63,8 +64,10 @@ export async function POST(req: Request) {
         const prov = PROVIDERS.includes(body.provider) ? body.provider as Provider : undefined;
         const { agent, assignment } = await reserveAssignment(String(body.agentId), String(body.buildingId), prov);
         try {
+          // model: this assignment's choice, else the agent's default for that CLI, else Agent Hub's (never saved as a default)
+          const m = await modelFields(assignment.provider, body.model, agent.models);
           const run = await startRun({ kind: 'summon', agent: assignment.provider, buildingId: assignment.buildingId, cwd: bd.folder,
-            text: personaPrompt(agent, bd.name, body.task), rosterAgentId: agent.id, assignmentId: assignment.id });
+            text: personaPrompt(agent, bd.name, body.task), rosterAgentId: agent.id, assignmentId: assignment.id, ...m });
           await attachRun(agent.id, assignment.id, run.id, run.status === 'running' ? run.newSessionId : undefined);
           return Response.json({ run, assignment });
         } catch (e) { await dropAssignment(agent.id, assignment.id); throw e; }
@@ -72,7 +75,7 @@ export async function POST(req: Request) {
       default: throw new RosterError('Unknown op.');
     }
   } catch (e) {
-    const status = e instanceof RosterError ? e.status : 500;
+    const status = e instanceof RosterError || e instanceof ModelError ? e.status : 500;
     return Response.json({ error: (e as Error).message }, { status });
   }
 }

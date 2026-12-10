@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readJson, withJson } from './store';
 import { agentKey, type Provider } from '../attribution';
 import { LOOKS, type Look } from '../looks';
+import { isModelId, PICK_PROVIDERS, type PickProvider } from '../models';
 import type { AgentInfo } from './sessions';
 import type { Run } from './runs';
 
@@ -22,6 +23,8 @@ export type RosterAgent = {
   id: string; name: string; provider: Provider; persona: string; look: Look;
   /** short tag shown above the agent in the Guild Hall line-up, e.g. "Frontend" */
   specialty?: string;
+  /** this agent's default model per CLI (unset = Agent Hub's default, then the CLI's own); a per-run choice never changes it */
+  models?: Partial<Record<PickProvider, string>>;
   createdAt: string; retiredAt?: string; assignments: Assignment[];
 };
 export type Roster = { version: 1; agents: RosterAgent[] };
@@ -87,8 +90,28 @@ export function personaPrompt(a: Pick<RosterAgent, 'name' | 'persona'>, building
   ].join('\n\n');
 }
 
+/** The roster agent whose active assignment uses this session (provider + session id key), if any. */
+export function ownerOf(roster: Roster, sessionKey: string): RosterAgent | undefined {
+  return active(roster).find(a => live(a).some(s => s.sessionId && agentKey(s.provider, s.sessionId) === sessionKey));
+}
+
 /* ---------- operations (each one locked read–modify–write) ---------- */
 const now = () => new Date().toISOString();
+/** Per-CLI default models from a form: '' clears one; anything else must be a safe model id. */
+function modelDefaults(input: unknown, prev?: Partial<Record<PickProvider, string>>) {
+  if (input === undefined) return prev;
+  if (!input || typeof input !== 'object') throw new RosterError('models must be an object of CLI → model id.');
+  const out: Partial<Record<PickProvider, string>> = { ...(prev || {}) };
+  for (const p of PICK_PROVIDERS) {
+    const v = (input as Record<string, unknown>)[p];
+    if (v === undefined) continue;
+    const t = String(v ?? '').trim();
+    if (!t) delete out[p];
+    else if (isModelId(t)) out[p] = t;
+    else throw new RosterError(`“${t}” isn’t a valid model id.`);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 const clean = (s: unknown, max: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const provider = (p: unknown): Provider => (PROVIDERS.includes(p as Provider) ? p : 'claude') as Provider;
 function find(r: Roster, id: string) { const a = active(r).find(x => x.id === id); if (!a) throw new RosterError('No such agent on the roster.', 404); return a; }
@@ -98,20 +121,22 @@ function uniqueName(r: Roster, name: string, except?: string) {
   if (dupe) throw new RosterError(`There is already a ${dupe.name} on the roster.`, 409);
 }
 
-export const createAgent = (input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown; specialty?: unknown }) => withRoster(r => {
+export const createAgent = (input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown; specialty?: unknown; models?: unknown }) => withRoster(r => {
   const name = clean(input.name, 24); uniqueName(r, name);
   const look = Array.isArray(input.look) && input.look.length === 4 ? input.look as Look : LOOKS[r.agents.length % LOOKS.length];
   const a: RosterAgent = { id: randomUUID().slice(0, 8), name, provider: provider(input.provider), persona: clean(input.persona, 600), specialty: clean(input.specialty, 24), look, createdAt: now(), assignments: [] };
+  const models = modelDefaults(input.models); if (models) a.models = models;
   r.agents.push(a);
   return a;
 });
 
-export const updateAgent = (id: string, input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown; specialty?: unknown }) => withRoster(r => {
+export const updateAgent = (id: string, input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown; specialty?: unknown; models?: unknown }) => withRoster(r => {
   const a = find(r, id);
   if (input.name !== undefined) { const n = clean(input.name, 24); uniqueName(r, n, id); a.name = n; }
   if (input.provider !== undefined) a.provider = provider(input.provider);
   if (input.persona !== undefined) a.persona = clean(input.persona, 600);
   if (input.specialty !== undefined) a.specialty = clean(input.specialty, 24);
+  if (input.models !== undefined) { const m = modelDefaults(input.models, a.models); if (m) a.models = m; else delete a.models; }
   if (Array.isArray(input.look) && input.look.length === 4) a.look = input.look as Look;
   return a;
 });

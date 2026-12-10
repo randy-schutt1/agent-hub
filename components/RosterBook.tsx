@@ -1,13 +1,14 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LOOKS, type Look } from '@/lib/looks';
-import { modelLabel } from '@/lib/models';
+import { modelLabel, type ModelSource, type ModelsReport, type PickProvider } from '@/lib/models';
+import ModelPicker from './ModelPicker';
 
 type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
 type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean; model: string | null } | null;
-type AsgRun = { id: string; kind: 'message' | 'summon'; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; startedAt: string };
+type AsgRun = { id: string; kind: 'message' | 'summon'; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; modelSource: ModelSource | null; ranModel: string | null; startedAt: string };
 type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null };
-type RAgent = { id: string; name: string; provider: Provider; persona: string; specialty?: string; look: Look; assignments: Asg[] };
+type RAgent = { id: string; name: string; provider: Provider; persona: string; specialty?: string; look: Look; models?: Partial<Record<PickProvider, string>>; assignments: Asg[] };
 type Free = { id: string; name: string; role: string; kind: Provider; title: string; state: string; ageSec: number; buildingName: string; town: string };
 type Bld = { id: string; name: string; town: string; district?: string; hasFolder: boolean };
 type Data = { agents: RAgent[]; freelancers: Free[]; buildings: Bld[]; providers: Provider[] };
@@ -42,6 +43,8 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
   const [mode, setMode] = useState<'view' | 'new' | 'edit' | 'assign' | 'retire'>(focus === 'new' ? 'new' : 'view');
   const [err, setErr] = useState('');
   const [msgFor, setMsgFor] = useState<string | null>(null);
+  const [models, setModels] = useState<ModelsReport | null>(null);
+  useEffect(() => { fetch('/api/models', { cache: 'no-store' }).then(r => r.json()).then(setModels).catch(() => { /* pickers show “Loading” */ }); }, []);
 
   const load = useCallback(() => fetch('/api/roster', { cache: 'no-store' }).then(r => r.json()).then((d: Data) => setData(d)).catch(() => { /* next tick */ }), []);
   useEffect(() => {
@@ -79,12 +82,12 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
         </div>
         <div className="main">
           {err && <div className="err">{err}</div>}
-          {mode === 'new' && <AgentForm providers={data?.providers ?? []} onCancel={() => setMode('view')} onSave={async v => { const j = await act({ op: 'create', ...v }); if (j) { setSel(j.agent.id); setMode('view'); } }} />}
+          {mode === 'new' && <AgentForm providers={data?.providers ?? []} models={models} onCancel={() => setMode('view')} onSave={async v => { const j = await act({ op: 'create', ...v }); if (j) { setSel(j.agent.id); setMode('view'); } }} />}
           {mode !== 'new' && !agent && <p className="empty big">Create your first named agent with “+ New”.</p>}
           {mode !== 'new' && agent && (
             <>
               {mode === 'edit'
-                ? <AgentForm providers={data?.providers ?? []} initial={agent} onCancel={() => setMode('view')} onSave={async v => { if (await act({ op: 'update', agentId: agent.id, ...v })) setMode('view'); }} />
+                ? <AgentForm providers={data?.providers ?? []} models={models} initial={agent} onCancel={() => setMode('view')} onSave={async v => { if (await act({ op: 'update', agentId: agent.id, ...v })) setMode('view'); }} />
                 : (
                   <div className="hero">
                     <Person look={agent.look} big />
@@ -92,15 +95,16 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
                   </div>
                 )}
               <h2>ASSIGNMENTS <button className="btn" onClick={() => setMode(mode === 'assign' ? 'view' : 'assign')}>+ Assign</button></h2>
-              {mode === 'assign' && <AssignForm agent={agent} data={data!} onCancel={() => setMode('view')} onAssign={async (buildingId, provider, task) => {
-                if (await act({ op: 'assign', agentId: agent.id, buildingId, provider, task })) setMode('view');
+              {mode === 'assign' && <AssignForm agent={agent} data={data!} models={models} onCancel={() => setMode('view')} onAssign={async (buildingId, provider, task, model) => {
+                if (await act({ op: 'assign', agentId: agent.id, buildingId, provider, task, model: model || undefined })) setMode('view');
               }} />}
               {agent.assignments.length ? (
                 <table><tbody>
                   <tr><th>PROJECT</th><th>PLATFORM · MODEL</th><th>STATUS</th><th /></tr>
                   {agent.assignments.map(s => (
-                    <Row key={s.id} s={s} open={msgFor === s.id} onToggle={() => setMsgFor(msgFor === s.id ? null : s.id)}
-                      onSend={async text => { if (s.agentId && await act({ agentId: s.agentId, text }, '/api/message')) setMsgFor(null); }}
+                    <Row key={s.id} s={s} models={models} agentDefault={agent.models?.[s.provider as PickProvider]} open={msgFor === s.id} onToggle={() => setMsgFor(msgFor === s.id ? null : s.id)}
+                      onSend={async (text, model) => { if (s.agentId && await act({ agentId: s.agentId, text, model: model || undefined }, '/api/message')) setMsgFor(null); }}
+                      onRetry={async model => !!(s.run && await act({ runId: s.run.id, model: model || undefined }, '/api/retry'))}
                       onGo={() => (s.agentId && s.live ? onGoAgent(s.agentId) : onGoBuilding(s.buildingId))}
                       onEnd={() => act({ op: 'end', agentId: agent.id, assignmentId: s.id })} />
                   ))}
@@ -124,8 +128,10 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
   );
 }
 
-function Row({ s, open, onToggle, onSend, onGo, onEnd }: { s: Asg; open: boolean; onToggle(): void; onSend(t: string): void; onGo(): void; onEnd(): void }) {
+function Row({ s, models, agentDefault, open, onToggle, onSend, onRetry, onGo, onEnd }: { s: Asg; models: ModelsReport | null; agentDefault?: string; open: boolean; onToggle(): void; onSend(t: string, model: string): void; onRetry(model: string): Promise<boolean>; onGo(): void; onEnd(): void }) {
   const [text, setText] = useState('');
+  const [model, setModel] = useState('');
+  const [retrying, setRetrying] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
   const st = asgState(s);
   const failed = s.run?.status === 'failed';
@@ -144,28 +150,38 @@ function Row({ s, open, onToggle, onSend, onGo, onEnd }: { s: Asg; open: boolean
     <>
       <tr>
         <td>{s.buildingName}<small>{s.town}{s.origin === 'adopted' ? ' · adopted' : ''}</small></td>
-        <td><span className="cli">{CLI[s.provider]}</span><small>{modelLabel(s.run, s.live?.model)}</small></td>
+        <td><span className="cli">{CLI[s.provider]}</span><small>{modelLabel(s.run, s.live?.model)}{s.run?.modelSource && s.run.modelSource !== 'run' && s.run.status === 'done' ? ` · ${s.run.modelSource === 'agent' ? 'agent default' : s.run.modelSource === 'hub' ? 'Hub default' : 'CLI default'}` : ''}</small></td>
         <td className={failed ? 'failed' : ''}><span className={'dot ' + st} /> {status} {s.live && <small className="age">{ago(s.live.ageSec)}</small>}</td>
         <td className="acts">
           <button disabled={!s.live && !s.run} onClick={read}>{reading !== null ? 'Close' : failed ? 'Error' : 'Read'}</button>
-          <button disabled={!canMsg} title={canMsg ? '' : s.live ? 'Reply in the Antigravity app' : 'Waiting for the session to start'} onClick={onToggle}>Message</button>
+          {failed && <button onClick={() => { setRetrying(!retrying); setModel(''); }}>{retrying ? 'Cancel' : 'Retry'}</button>}
+          <button disabled={!canMsg} title={canMsg ? '' : s.live ? 'Reply in the Antigravity app' : 'Waiting for the session to start'} onClick={() => { setModel(''); onToggle(); }}>Message</button>
           <button onClick={onGo}>Go</button>
           <button onClick={onEnd}>End</button>
         </td>
       </tr>
       {reading !== null && <tr className="reader"><td colSpan={4}><pre>{reading}</pre></td></tr>}
+      {retrying && failed && (
+        <tr className="msg"><td colSpan={4}><div className="line">
+          <span className="lbl">Retry the {s.run!.kind === 'summon' ? 'assignment' : 'message'} with</span>
+          <ModelPicker provider={s.provider} value={model} onChange={setModel} models={models} agentDefault={agentDefault} />
+          <button className="btn" onClick={async () => { if (await onRetry(model)) setRetrying(false); }}>Retry</button>
+        </div></td></tr>
+      )}
       {open && (
         <tr className="msg"><td colSpan={4}><div className="line">
           <input autoFocus value={text} onChange={e => setText(e.target.value)} placeholder={`Message ${s.buildingName}…`}
-            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && text.trim()) onSend(text.trim()); }} />
-          <button className="btn" disabled={!text.trim()} onClick={() => onSend(text.trim())}>Send</button>
+            onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && text.trim()) onSend(text.trim(), model); }} />
+          <ModelPicker provider={s.provider} value={model} onChange={setModel} models={models} agentDefault={agentDefault} />
+          <button className="btn" disabled={!text.trim()} onClick={() => onSend(text.trim(), model)}>Send</button>
         </div></td></tr>
       )}
     </>
   );
 }
 
-function AgentForm({ providers, initial, onSave, onCancel }: { providers: Provider[]; initial?: RAgent; onSave(v: { name: string; specialty: string; provider: Provider; persona: string; look: Look }): void; onCancel(): void }) {
+function AgentForm({ providers, models, initial, onSave, onCancel }: { providers: Provider[]; models: ModelsReport | null; initial?: RAgent; onSave(v: { name: string; specialty: string; provider: Provider; persona: string; look: Look; models: Record<PickProvider, string> }): void; onCancel(): void }) {
+  const [defaults, setDefaults] = useState<Record<PickProvider, string>>({ claude: initial?.models?.claude ?? '', codex: initial?.models?.codex ?? '', gemini: initial?.models?.gemini ?? '' });
   const [name, setName] = useState(initial?.name ?? '');
   const [specialty, setSpecialty] = useState(initial?.specialty ?? '');
   const [provider, setProvider] = useState<Provider>(initial?.provider ?? 'claude');
@@ -184,12 +200,18 @@ function AgentForm({ providers, initial, onSave, onCancel }: { providers: Provid
       </div>
       <label>Persona <small>(sent as the first prompt of every new assignment)</small>
         <textarea value={persona} maxLength={600} rows={3} onChange={e => setPersona(e.target.value)} placeholder="e.g. Careful engineer. Tests first, small PRs, explains trade-offs." /></label>
-      <div className="row"><button className="btn" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), specialty: specialty.trim(), provider, persona, look })}>{initial ? 'Save' : 'Create'}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
+      <div className="defaults"><b>Default models</b> <small>(used when a run doesn’t pick one; a run’s own choice never changes these)</small>
+        {(['claude', 'codex', 'gemini'] as PickProvider[]).map(p => (
+          <label key={p} className="dm">{CLI[p]} <ModelPicker provider={p} value={defaults[p]} onChange={v => setDefaults(d => ({ ...d, [p]: v }))} models={models} forDefault /></label>
+        ))}
+      </div>
+      <div className="row"><button className="btn" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), specialty: specialty.trim(), provider, persona, look, models: defaults })}>{initial ? 'Save' : 'Create'}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
     </div>
   );
 }
 
-function AssignForm({ agent, data, onAssign, onCancel }: { agent: RAgent; data: Data; onAssign(buildingId: string, provider: Provider, task: string): void; onCancel(): void }) {
+function AssignForm({ agent, data, models, onAssign, onCancel }: { agent: RAgent; data: Data; models: ModelsReport | null; onAssign(buildingId: string, provider: Provider, task: string, model: string): void; onCancel(): void }) {
+  const [model, setModel] = useState('');
   const [q, setQ] = useState('');
   const [pick, setPick] = useState<string | null>(null);
   const [provider, setProvider] = useState<Provider>(agent.provider);
@@ -204,11 +226,12 @@ function AssignForm({ agent, data, onAssign, onCancel }: { agent: RAgent; data: 
       <input autoFocus value={q} onChange={e => { setQ(e.target.value); setPick(null); }} placeholder="Which project? e.g. hifdh, brightwave…" />
       <ul>{list.map(b => <li key={b.id} className={pick === b.id ? 'sel' : ''} onClick={() => setPick(b.id)}>{b.name}<small>{b.town}{b.district ? ` · ${b.district}` : ''}</small></li>)}</ul>
       <div className="row">
-        <label>CLI <select value={provider} onChange={e => setProvider(e.target.value as Provider)}>{data.providers.map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select></label>
+        <label>CLI <select value={provider} onChange={e => { setProvider(e.target.value as Provider); setModel(''); }}>{data.providers.map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select></label>
+        <label>Model <ModelPicker provider={provider} value={model} onChange={setModel} models={models} agentDefault={agent.models?.[provider as PickProvider]} /></label>
       </div>
       <label>First task <small>(optional — otherwise {agent.name} introduces themself and waits)</small>
         <textarea rows={2} value={task} onChange={e => setTask(e.target.value)} /></label>
-      <div className="row"><button className="btn" disabled={!pick} onClick={() => pick && onAssign(pick, provider, task)}>Assign {agent.name}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
+      <div className="row"><button className="btn" disabled={!pick} onClick={() => pick && onAssign(pick, provider, task, model)}>Assign {agent.name}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     agents: decorate(agents, roster),
     runs: runs.slice(-40),
     // what the Guild Hall line-up needs: who, their specialty/look/CLI, and where they already work
-    roster: roster.agents.filter(a => !a.retiredAt).map(a => ({ id: a.id, name: a.name, specialty: a.specialty || '', provider: a.provider, look: a.look, on: a.assignments.filter(s => !s.endedAt).map(s => s.buildingId) })),
+    roster: roster.agents.filter(a => !a.retiredAt).map(a => ({ id: a.id, name: a.name, specialty: a.specialty || '', provider: a.provider, look: a.look, models: a.models || {}, on: a.assignments.filter(s => !s.endedAt).map(s => s.buildingId) })),
     deployable: deployableBuildings(),
     at: new Date().toISOString(),
   });

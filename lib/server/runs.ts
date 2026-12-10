@@ -6,6 +6,8 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { alive, readJson, storeDir, withJson } from './store';
+import { isPickProvider, ranModelFrom, resolveModel, type ModelSource } from '../models';
+import { hubDefault } from './modelpick';
 
 // A "run" is one message or summon handed to a CLI agent (Claude Code, Codex, Gemini, Antigravity)
 // in the background. Runs live in <store>/runs.json and each run's output in <store>/runs/<id>.out,
@@ -17,6 +19,10 @@ export type Run = {
   status: 'running' | 'done' | 'failed'; result?: string; newSessionId?: string;
   /** the model Agent Hub asked the CLI for (unset = the CLI's own default); the session confirms what actually ran */
   model?: string;
+  /** where `model` came from: this run's own choice, the agent's default, Agent Hub's default, or none (CLI default) */
+  modelSource?: ModelSource;
+  /** the model the CLI reported it actually used for this run (Claude modelUsage, Gemini stats.models) */
+  ranModel?: string;
   /** Codex runs: set once the result came from the event-aware parser (records before 0.5.0 lack it) */
   checked?: boolean;
   /** message runs only: the exact agent (provider + session) the message was sent to */
@@ -43,12 +49,21 @@ const patchRun = (id: string, fn: (r: Run) => void) => withRuns(runs => { const 
 export const readRunsSnapshot = () => readJson(RUNS);
 
 /* ---------- output parsing ---------- */
-function parseOutput(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'result' | 'newSessionId'> {
+function parseOutput(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'result' | 'newSessionId' | 'ranModel'> {
+  const out = parseOutputRaw(r, raw, last);
+  if (out.status === 'failed' && r.model && /model/i.test(out.result || '') && !/^(Claude|Gemini|Codex) rejected model/.test(out.result || '')) {
+    const cli = ({ claude: 'Claude', gemini: 'Gemini', codex: 'Codex', antigravity: 'Antigravity' } as const)[r.agent];
+    out.result = `${cli} rejected model “${r.model}”: ${out.result} — pick another model for this run (nothing was switched automatically).`.slice(0, RESULT_MAX);
+  }
+  return out;
+}
+function parseOutputRaw(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'result' | 'newSessionId' | 'ranModel'> {
   if (r.agent === 'codex') return parseCodexOutput(raw, last, r.newSessionId);
   if (r.agent === 'claude') {
     try {
       const j = JSON.parse(raw.trim().split('\n').filter(Boolean).pop() || '{}');
-      return { status: j.is_error ? 'failed' : 'done', result: String(j.result ?? '').slice(0, RESULT_MAX), newSessionId: j.session_id };
+      // a failed run confirms nothing: Claude Code reports its helper model (Haiku) even when the requested one is refused
+      return { status: j.is_error ? 'failed' : 'done', result: String(j.result ?? '').slice(0, RESULT_MAX), newSessionId: j.session_id, ranModel: j.is_error ? undefined : ranModelFrom(j.modelUsage, r.model) };
     } catch { return { status: 'failed', result: raw.slice(-800) || 'No output.' }; }
   }
   if (r.agent === 'gemini') {
@@ -56,7 +71,7 @@ function parseOutput(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'resu
     try {
       const j = JSON.parse(raw.slice(start));
       if (j.error) return { status: 'failed', result: String(j.error.message || JSON.stringify(j.error)).slice(0, 2000), newSessionId: j.session_id ?? r.newSessionId };
-      return { status: 'done', result: String(j.response ?? '').slice(0, RESULT_MAX), newSessionId: j.session_id ?? r.newSessionId };
+      return { status: 'done', result: String(j.response ?? '').slice(0, RESULT_MAX), newSessionId: j.session_id ?? r.newSessionId, ranModel: ranModelFrom(j.stats?.models, r.model) };
     } catch {
       if (/IneligibleTierError/.test(raw)) return { status: 'failed', newSessionId: r.newSessionId, result: 'Gemini refused your Google sign-in for the CLI (Google moved free accounts to Antigravity). Add GEMINI_API_KEY to .env.local — see AGENTS.md.' };
       if (/not running in a trusted directory/.test(raw)) return { status: 'failed', newSessionId: r.newSessionId, result: 'Gemini doesn’t trust this folder yet. Open Gemini once in it and choose “Trust folder”, then try again.' };
@@ -130,9 +145,7 @@ function codexError(msg: string): string {
     const j = JSON.parse(msg);
     text = j?.error?.message || j?.message || msg; code = j?.error?.code || '';
   } catch { /* plain text */ }
-  if (code === 'model_not_found' || /model is not supported|model_not_found/.test(text)) {
-    text += ' Set AGENT_HUB_CODEX_MODEL in .env.local to a model your account can use.';
-  }
+  void code; // a model rejection gets one hint, added by parseOutput with the model's name
   return text.slice(0, RESULT_MAX);
 }
 
@@ -169,13 +182,13 @@ async function command(run: Run): Promise<{ cmd: string; args: string[]; env: No
   if (run.agent === 'claude') {
     const mode = process.env.AGENT_HUB_PERMISSION_MODE; // optional; unset = the CLI's own default
     return { cmd: bin('claude', 'AGENT_HUB_CLAUDE_BIN'), env: process.env,
-      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : []), ...(mode ? ['--permission-mode', mode] : [])] };
+      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : []), ...(run.model ? ['--model', run.model] : []), ...(mode ? ['--permission-mode', mode] : [])] };
   }
   if (run.agent === 'gemini') {
     // a new Gemini session gets an id we choose, so it can be found and resumed later
     const gmode = process.env.AGENT_HUB_GEMINI_APPROVAL_MODE; // optional; unset = Gemini's own default
     return { cmd: bin('gemini', 'AGENT_HUB_GEMINI_BIN'), env: await geminiEnv(),
-      args: ['-p', run.text, '-o', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : ['--session-id', (run.newSessionId = randomUUID())]), ...(gmode ? ['--approval-mode', gmode] : [])] };
+      args: ['-p', run.text, '-o', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : ['--session-id', (run.newSessionId = randomUUID())]), ...(run.model ? ['-m', run.model] : []), ...(gmode ? ['--approval-mode', gmode] : [])] };
   }
   if (run.agent === 'antigravity') {
     const amode = process.env.AGENT_HUB_AGY_MODE, amodel = process.env.AGENT_HUB_AGY_MODEL; // optional
@@ -185,8 +198,7 @@ async function command(run: Run): Promise<{ cmd: string; args: string[]; env: No
   }
   // Codex: Agent Hub's own model and sandbox (.env.local) go on the command line, so ~/.codex/config.toml is never edited.
   const last = path.join(OUT, run.id + '.last');
-  const cmodel = process.env.AGENT_HUB_CODEX_MODEL?.trim(), csandbox = codexSandbox();
-  if (cmodel) run.model = cmodel;
+  const cmodel = run.model, csandbox = codexSandbox();
   const opts = ['--json', '--skip-git-repo-check', '-o', last, ...(cmodel ? ['-m', cmodel] : []), ...(csandbox ? ['-c', `sandbox_mode="${csandbox}"`] : [])];
   return { cmd: bin('codex', 'AGENT_HUB_CODEX_BIN'), env: process.env,
     args: run.sessionId ? ['exec', 'resume', ...opts, run.sessionId, run.text] : ['exec', ...opts, run.text] };
@@ -210,6 +222,8 @@ export async function startRun(input: NewRun): Promise<Run> {
   await fsp.mkdir(OUT, { recursive: true });
   if (!fs.existsSync(input.cwd)) throw new Error(`Folder not found: ${input.cwd}`);
   const run: Run = { ...input, id: randomUUID().slice(0, 8), startedAt: new Date().toISOString(), status: 'running' };
+  // callers resolve run → agent → Hub; anything that didn't still gets the Hub default (or the CLI's own)
+  if (isPickProvider(run.agent) && !run.modelSource) { const m = resolveModel(run.model, null, hubDefault(run.agent)); run.model = m.model; run.modelSource = m.source; }
   const { cmd, args, env } = await command(run);
   // 1) the record exists before anything can happen to the process
   await withRuns(runs => { runs.push(run); });

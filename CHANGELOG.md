@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — 2026-12-10
+- Model picker for Claude Code, Codex and Gemini when assigning, messaging, summoning, deploying from the Guild Hall, and the new **Retry** of a failed run — in the Roster Book and in the world. Order: this run's choice → the agent's default for that CLI → Agent Hub's default → the CLI's own. A run's choice never changes a default or any CLI's own settings.
+- Agents have default models per CLI (Roster Book → Edit). Agent Hub defaults: `AGENT_HUB_CLAUDE_MODEL`, `AGENT_HUB_GEMINI_MODEL` (and the existing `AGENT_HUB_CODEX_MODEL`).
+- Codex offers only your account's catalog (`codex debug models`); Claude and Gemini offer models that ran on this Mac plus a custom id.
+- Each run shows the model requested (and where that came from) and, once confirmed, the model that ran; a different model shows as “⚠ ran X, not requested Y”. A rejected model fails the run with the CLI's error — nothing switches silently.
+
 ## 0.6.0 — 2026-12-10
 - Guild Hall in The Forge: talk to the Guildmaster to deploy an agent — your roster lines up with their specialties, you pick one, pick a town and a place, give them their prompt, and they head out (the target's terminal shows “<NAME> ARRIVING”). Also: Recruit (opens the Roster Book's new-agent form) and Who's where.
 - Agents have a short specialty, editable in the Roster Book.

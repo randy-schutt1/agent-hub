@@ -86,7 +86,9 @@ describe('Codex failures are Failed, not Done', () => {
     const [r] = await settle(listRuns);
     expect(r.status).toBe('failed');
     expect(r.result).toContain("The 'gpt-6.2-astra' model is not supported when using Codex with a ChatGPT account.");
-    expect(r.result).toContain('AGENT_HUB_CODEX_MODEL');
+    // v0.7.0: the rejected model is named and the fix is a per-run pick, not an .env edit; nothing switches silently
+    expect(r.result).toMatch(/^Codex rejected model “gpt-6\.2-astra”: /);
+    expect(r.result).toContain('nothing was switched automatically');
     expect(r.newSessionId).toMatch(/^01a2-new-/);
   });
 
@@ -96,7 +98,7 @@ describe('Codex failures are Failed, not Done', () => {
     await startRun(summon());
     const [r] = await settle(listRuns);
     expect(r.status).toBe('failed');
-    expect(r.result).toMatch(/^The 'gpt-6\.2-astra' model is not supported/);
+    expect(r.result).toMatch(/^Codex rejected model “gpt-6\.2-astra”: The 'gpt-6\.2-astra' model is not supported/);
   });
 
   it('turn completes but there is no final answer → Failed', async () => {
@@ -153,7 +155,8 @@ describe('confirmed model', () => {
     expect(modelLabel({ status: 'failed', model: 'gpt-6.2-astra' }, null)).toBe('gpt-6.2-astra (requested)');
     expect(modelLabel({ status: 'done', model: 'gpt-5.6-sol' }, null)).toBe('gpt-5.6-sol (requested)');
     expect(modelLabel({ status: 'done', model: 'gpt-5.6-sol' }, 'gpt-5.6-sol')).toBe('gpt-5.6-sol');
-    expect(modelLabel({ status: 'done', model: 'a' }, 'b')).toBe('b (requested a)');
+    // a different model is never shown quietly (v0.7.0: was 'b (requested a)')
+    expect(modelLabel({ status: 'done', model: 'a' }, 'b')).toBe('⚠ ran b, not requested a');
     expect(modelLabel({ status: 'running' }, null)).toBe('CLI default (requested)');
     expect(modelLabel(null, 'claude-opus-5-5')).toBe('claude-opus-5-5');
   });

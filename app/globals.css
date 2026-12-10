@@ -118,3 +118,13 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 #pick li.sel{background:#dfe8f8;padding-left:6px}
 #pick li.sel:before{content:"▶ "}
 #pick small{color:#888;font-size:18px;white-space:nowrap}
+/* model picker */
+.mp{display:inline-flex;flex-wrap:wrap;gap:4px 6px;align-items:center;vertical-align:middle}
+#roster .mp select{width:auto;max-width:330px;font-size:18px;padding:1px 4px}
+#roster .mp input{width:220px;font-size:18px;padding:1px 6px}
+#roster .mp input.bad{border-color:#e04848}
+.mp-note{display:block;width:100%;font-size:15px;color:#888}
+#roster .defaults{border:2px dashed #c8c8c0;border-radius:6px;padding:6px 10px;margin:6px 0}
+#roster .defaults b{font-family:var(--font-pixel);font-size:10px;color:#3d6ab0}
+#roster .defaults .dm{display:flex;gap:8px;align-items:center;font-size:19px;margin:4px 0}
+#roster .lbl{font-size:19px;white-space:nowrap}

@@ -44,9 +44,11 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
         onRoster: (id?: string) => rosterRef.current(id),
         api: {
           getAgents: () => fetch('/api/agents', { cache: 'no-store' }).then(r => r.json()),
-          send: (agentId: string, text: string) => post('/api/message', { agentId, text }),
-          summon: (buildingId: string, task: string, agent: string) => post('/api/summon', { buildingId, task, agent }),
-          assign: (agentId: string, buildingId: string, task: string) => post('/api/roster', { op: 'assign', agentId, buildingId, task }),
+          send: (agentId: string, text: string, model?: string) => post('/api/message', { agentId, text, model: model || undefined }),
+          summon: (buildingId: string, task: string, agent: string, model?: string) => post('/api/summon', { buildingId, task, agent, model: model || undefined }),
+          assign: (agentId: string, buildingId: string, task: string, model?: string) => post('/api/roster', { op: 'assign', agentId, buildingId, task, model: model || undefined }),
+          retry: (runId: string, model?: string) => post('/api/retry', { runId, model: model || undefined }),
+          models: () => fetch('/api/models', { cache: 'no-store' }).then(r => r.json()),
           reply: (agentId: string) => fetch(`/api/reply?agentId=${encodeURIComponent(agentId)}`, { cache: 'no-store', headers: { 'x-agent-hub': '1' } }).then(r => r.json()),
         },
       }) as Engine;
