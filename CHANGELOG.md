@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-12-10
+- Guild Hall in The Forge: talk to the Guildmaster to deploy an agent — your roster lines up with their specialties, you pick one, pick a town and a place, give them their prompt, and they head out (the target's terminal shows “<NAME> ARRIVING”). Also: Recruit (opens the Roster Book's new-agent form) and Who's where.
+- Agents have a short specialty, editable in the Roster Book.
+
 ## 0.5.0 — 2026-12-10
 - Codex model setting for Agent Hub only: `AGENT_HUB_CODEX_MODEL` (and optional `AGENT_HUB_CODEX_SANDBOX`) in `.env.local` are passed to `codex exec` and `codex exec resume`; `~/.codex/config.toml` is not touched.
 - Fix: a Codex run whose request failed (e.g. the model is refused for a ChatGPT account) or that ended without a final answer is now Failed with Codex's error, not Done. Codex runs use `--json`, and the session id comes from `thread.started`.

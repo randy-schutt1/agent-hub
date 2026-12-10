@@ -1,5 +1,5 @@
 // @ts-nocheck — ported from the playable mockup (agent-valley.html). Plain canvas engine; React owns the shell.
-import { TOWNS as TOWN_DEFS, EDGES, buildingId, slug } from '@/lib/towns';
+import { TOWNS as TOWN_DEFS, EDGES, GUILD_HALL, buildingId, slug } from '@/lib/towns';
 import { activeMessageFor, pendingSummons, runTarget } from '@/lib/attribution';
 import { LOOKS } from '@/lib/looks';
 
@@ -7,6 +7,7 @@ export function startGame(opts) {
 const FP = opts.fonts.pixel, FT = opts.fonts.text;
 const $ = id => document.getElementById(id);
 const cv=$('cv'), where=$('where'), bell=$('bell'), banner=$('banner'), toastEl=$('toast'), hint=$('hint'), dlg=$('dlg'), dName=$('dName'), dText=$('dText'), dIn=$('dIn'), dOpts=$('dOpts'), dMore=$('dMore'), map=$('map'), mapCv=$('mapCv'), bA=$('bA'), bB=$('bB'), bikeBtn=$('bikeBtn');
+const pickEl=$('pick'),pickT=$('pickT'),pickL=$('pickL');
 const ac=new AbortController(), on=(el,ev,fn)=>el.addEventListener(ev,fn,{signal:ac.signal});
 const timers=[];let raf=0;
 const api=opts.api; // { getAgents(): Promise<{agents,runs}>, send(agentId,text), summon(buildingId,task,agent), reply(agentId): Promise<{text,model}> }
@@ -120,8 +121,9 @@ Object.values(MAPS).filter(m=>m.kind==='route').forEach(buildRoute);
 let AG=[];let RUNS=[];let firstSync=true;const MAX_DESKS=6;
 const SLOTS=[[2,4],[5,4],[8,4],[2,7],[5,7],[8,7]];
 let ROSTER=new Map(); // roster agent id → name
-function applyAgents(list,runs,roster){
-  ROSTER=new Map((roster||[]).map(r=>[r.id,r.name]));
+let RLIST=[];let DEPLOYABLE=new Set(); // roster agents (for the Guild Hall) and buildings with a project folder
+function applyAgents(list,runs,roster,deployable){
+  ROSTER=new Map((roster||[]).map(r=>[r.id,r.name]));RLIST=roster||[];if(deployable)DEPLOYABLE=new Set(deployable);
   const prev=new Map(AG.map(a=>[a.id,a]));
   const byB={};
   list.forEach(s=>{(byB[s.buildingId]=byB[s.buildingId]||[]).push(s)});
@@ -149,7 +151,7 @@ function applyAgents(list,runs,roster){
   if(scene!=='world'&&cur){IG=interior(cur)}
   refreshHud();
 }
-async function sync(){try{const d=await api.getAgents();applyAgents(d.agents||[],d.runs||[],d.roster||[])}catch(e){/* server busy: try next tick */}}
+async function sync(){try{const d=await api.getAgents();applyAgents(d.agents||[],d.runs||[],d.roster||[],d.deployable)}catch(e){/* server busy: try next tick */}}
 const needy=()=>AG.filter(a=>a.state==='waiting'||a.state==='error');
 const locById=id=>ALL_LOCS.find(l=>l.id===id);
 const townOf=a=>MAPS[locById(a.loc).town];
@@ -163,6 +165,7 @@ function interior(l){
   const g=newGrid(IW,IH,'.');
   for(let y=0;y<IH;y++)for(let x=0;x<IW;x++)if(y<=1||x===0||x===IW-1||y===IH-1)g[y][x]='W';
   g[IH-1][6]='E';
+  if(l.id===GUILD_HALL){g[3][5]='G';g[3][6]='G';g[3][7]='G';g[2][1]='P';g[8][1]='P';g[8][11]='P';return g} // the Guildmaster's desk
   SLOTS.forEach(([x,y],i)=>{if(AG.some(a=>a.loc===l.id&&a.slot===i)){g[y][x]='K';g[y][x+1]='K'}});g[2][11]='C';g[2][1]='P';g[8][1]='P';g[8][11]='P';
   return g;
 }
@@ -179,7 +182,7 @@ function solidAt(x,y){
   const g=grid();if(y<0||x<0||y>=g.length||x>=g[0].length)return true;
   const t=g[y][x];
   if(scene==='world'){if('T~BSMDNU'.includes(t))return true;if(MAP.id===cat.map&&cat.x===x&&cat.y===y)return true}
-  else{if('WKPCOQ'.includes(t))return true;if(AG.some(a=>a.loc===cur.id&&a.x===x&&a.y===y))return true}
+  else{if('WKPCOQG'.includes(t))return true;if(AG.some(a=>a.loc===cur.id&&a.x===x&&a.y===y))return true;if(cur.id===GUILD_HALL&&x===GM.x&&y===GM.y)return true}
   return false;
 }
 function bikeUi(){if(bikeBtn){bikeBtn.classList.toggle('alert',P.bike)}}
@@ -330,6 +333,9 @@ function drawInteriorTile(x,y,pass){
   R(px+((x*7+y*3)%14)+1,py,1,7,dk);R(px+((x*5+y*11+8)%14)+1,py+8,1,7,dk);R(px,py,16,1,shade(l.floor,14));
 }
 function drawInteriorObj(x,y,px,py,t,l){
+  if(l.id===GUILD_HALL&&x===4&&y===5){box(px,py,80,48,'#8a3a4a');R(px+4,py+4,72,40,'#a8485a');R(px+8,py+8,64,32,'#8a3a4a');R(px+36,py+20,8,8,'#ffd23f')} // rug
+  if(l.id===GUILD_HALL&&x===10&&y===2){box(px+2,py-14,12,16,'#5a3a24');R(px+3,py-13,10,14,'#7a5236');R(px+11,py-6,1,1,'#ffd23f')} // back door the agents come out of
+  if(t==='G'&&IG[y][x-1]!=='G'){box(px,py+1,48,13,'#8a5a30');R(px,py+1,48,4,'#a8743e');R(px+6,py+3,10,6,'#f4f4ee');R(px+8,py+4,6,1,'#888');R(px+34,py+2,6,4,'#ffd23f');R(px+36,py,2,2,'#ffd23f')}
   if(t==='E'){box(px+1,py+2,14,12,'#c84040');R(px+2,py+4,12,1,'#e86060');R(px+2,py+9,12,1,'#e86060')}
   if(t==='K'&&IG[y][x-1]!=='K'){
     const o=AG.find(a=>a.loc===l.id&&a.sx===x&&a.sy===y-1);
@@ -360,7 +366,8 @@ function showOpts(){
   dOpts.innerHTML=dOptsArr.map((o,i)=>`<button class="${i===dSel?'sel':''}" data-i="${i}">${o.label}</button>`).join('');
   dOpts.querySelectorAll('button').forEach(b=>{b.onmouseenter=()=>{dSel=+b.dataset.i;showOpts()};b.onclick=()=>{dSel=+b.dataset.i;dlgA()}});
 }
-function moveSel(d){if(!dOptsArr.length||dTyping)return;const n=dOptsArr.length;dSel=(dSel+(d==='down'||d==='right'?1:n-1))%n;showOpts()}
+function moveSel(d){if(guild.mode==='lineup'&&(d==='left'||d==='right')){guildShift(d==='right'?1:-1);return}
+  if(!dOptsArr.length||dTyping)return;const n=dOptsArr.length;dSel=(dSel+(d==='down'||d==='right'?1:n-1))%n;showOpts()}
 function dlgA(){
   if(dTyping){clearInterval(dTyping);dTyping=null;dText.textContent=dFull;showOpts();return}
   if(inputCb)return submitInput();
@@ -376,6 +383,7 @@ const KEYMAP={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'lef
 on(window,'keydown',e=>{
   if(opts.isBlocked())return;
   if(document.activeElement===dIn){if(e.key==='Enter'){e.preventDefault();submitInput()}if(e.key==='Escape')closeDlg();return}
+  if(pickOn){if(['ArrowUp','KeyW','ArrowDown','KeyS'].includes(e.code)){e.preventDefault();pickMove(KEYMAP[e.code])}else if(['Space','Enter','KeyZ'].includes(e.code)){e.preventDefault();pickChoose()}else if(['Escape','KeyX'].includes(e.code)){e.preventDefault();pickBack()}return}
   if(mapOn){if(e.key==='Escape'||e.code==='KeyM')closeMap();return}
   if(dlgOn){if(['Space','Enter','KeyZ'].includes(e.code)){e.preventDefault();dlgA()}
     else if(['Escape','KeyX'].includes(e.code))closeDlg();
@@ -390,8 +398,8 @@ on(window,'keydown',e=>{
 });
 on(window,'keyup',e=>{if(KEYMAP[e.code])held.delete(KEYMAP[e.code]);if(e.key==='Shift')held.delete('run')});
 on(window,'blur',()=>held.clear());
-document.querySelectorAll('#pad button').forEach(b=>{on(b,'pointerdown',e=>{e.preventDefault();if(dlgOn)moveSel(b.dataset.d);else held.add(b.dataset.d)});on(b,'pointerup',()=>held.delete(b.dataset.d));on(b,'pointerleave',()=>held.delete(b.dataset.d))});
-on(bA,'pointerdown',e=>{e.preventDefault();dlgOn?dlgA():interact()});on(bB,'pointerdown',e=>{e.preventDefault();closeDlg()});
+document.querySelectorAll('#pad button').forEach(b=>{on(b,'pointerdown',e=>{e.preventDefault();if(pickOn)pickMove(b.dataset.d);else if(dlgOn)moveSel(b.dataset.d);else held.add(b.dataset.d)});on(b,'pointerup',()=>held.delete(b.dataset.d));on(b,'pointerleave',()=>held.delete(b.dataset.d))});
+on(bA,'pointerdown',e=>{e.preventDefault();pickOn?pickChoose():dlgOn?dlgA():interact()});on(bB,'pointerdown',e=>{e.preventDefault();pickOn?pickBack():closeDlg()});
 let hintGone=false;function hideHint(){if(!hintGone){hintGone=true;timers.push(setTimeout(()=>hint.style.opacity=0,2500))}}
 
 /* ================= movement ================= */
@@ -411,6 +419,7 @@ function updatePlayer(){
   }
 }
 function updateAgents(){
+  if(scene===GUILD_HALL)updateGuild();
   if(scene==='world'){if(MAP.id===cat.map){if(!cat.moving&&--cat.wt<0){cat.wt=60+Math.random()*200;tryMove(cat,pick(['up','down','left','right']))}stepActor(cat,1/14)}return}
   AG.filter(a=>a.loc===cur.id).forEach(a=>{
     const atSeat=a.x===a.sx&&a.y===a.sy;
@@ -431,12 +440,12 @@ function fade(cb){fading=1;fadeCb=cb}
 const door=l=>({x:l.x+Math.floor(l.w/2),y:l.y+l.h-1});
 const FACE={N:'down',S:'up',W:'right',E:'left'};
 function goLink(side){const L=MAP.links[side];fade(()=>{setMap(L.map);const e=MAP.entries[L.side];place(e.x,e.y,FACE[L.side]);showBanner(MAP.kind==='route'?`${MAP.name} · ${MAP.sub}`:MAP.name)})}
-function enterNow(l,spot){if(P.bike){P.bike=false;P.wasBike=true;bikeUi()}scene=l.id;cur=l;IG=interior(l);
+function enterNow(l,spot){clearLine();if(P.bike){P.bike=false;P.wasBike=true;bikeUi()}scene=l.id;cur=l;IG=interior(l);
   if(spot)place(spot[0],spot[1],'up');else place(6,8,'up');
   AG.filter(a=>a.loc===l.id&&a.state==='idle').forEach(a=>{if(a.y===a.sy){a.y=a.sy===3?5:8;a.px=a.x*TS;a.py=a.y*TS}});
   showBanner(l.name);where.textContent=`${l.name} · ${MAPS[l.town].town.short}`}
 function enter(l,spot){fade(()=>enterNow(l,spot))}
-function exitTo(){fade(()=>{const l=cur;setMap(l.town);const d=door(l);place(d.x,d.y+1,'down');showBanner(MAP.name)})}
+function exitTo(){clearLine();fade(()=>{const l=cur;setMap(l.town);const d=door(l);place(d.x,d.y+1,'down');showBanner(MAP.name)})}
 function fly(townId){closeMap();closeDlg();fade(()=>{setMap(townId);place(MAP.plaza.x,MAP.plaza.y,'down');showBanner(MAP.name)})}
 function travel(l,agent){closeMap();closeDlg();fade(()=>{setMap(l.town);enterNow(l,agent?[agent.sx,agent.sy+2]:null)})}
 function showBanner(t){banner.textContent=t;banner.classList.add('on');clearTimeout(banner._t);banner._t=setTimeout(()=>banner.classList.remove('on'),2200)}
@@ -461,6 +470,7 @@ function interact(){
   let a=AG.find(a=>a.loc===cur.id&&a.x===fx&&a.y===fy);
   if(!a&&t==='K')a=AG.find(a=>a.loc===cur.id&&a.y===fy-1&&(a.x===fx||a.x===fx-1)&&a.x===a.sx&&a.y===a.sy);
   if(a){a.dir=({up:'down',down:'up',left:'right',right:'left'})[P.dir];return talkTo(a)}
+  if(cur.id===GUILD_HALL&&(t==='G'||(fx===GM.x&&fy===GM.y)))return guildMenu();
   if(t==='C')return summon();
   if(t==='P')return say('','A very well-watered plant.');
 }
@@ -468,7 +478,8 @@ function townSign(s){
   if(MAP.kind!=='town')return say(s.title,s.text);
   const xs=AG.filter(a=>locById(a.loc).town===MAP.id),n=xs.filter(a=>a.state==='waiting'||a.state==='error');
   say(s.title,`${s.text} ${MAP.locs.length} places · ${xs.length} agents${n.length?` · ${n.length} need you`:''}.`)}
-function signInfo(l){const xs=AG.filter(a=>a.loc===l.id);const pend=pendingAt(l.id).length;
+function signInfo(l){if(l.id===GUILD_HALL)return say('Guild Hall',`The Guildmaster deploys your roster agents. ${RLIST.length} on the roster — go in and talk to them.`);
+  const xs=AG.filter(a=>a.loc===l.id);const pend=pendingAt(l.id).length;
   say(l.name+(l.district?` · ${l.district}`:''),(xs.length?xs.map(a=>`${a.name} — ${stateWord(a)}`).join(' · '):'Nobody works here yet. Go in and use the terminal to summon an agent.')+(pend?` · ${pend} new agent${pend>1?'s':''} on the way`:''))}
 const stateWord=a=>({working:'working',waiting:'needs you',idle:'free',error:'stuck',paused:'paused'})[a.state];
 // the model: what Agent Hub asked for while a run is going, then what the session confirmed
@@ -566,6 +577,15 @@ function render(){
     if(MAP.id===cat.map)ents.push({y:cat.py,d:()=>drawCat(cat)});
   }else{
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)drawInteriorTile(x,y,0);for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)drawInteriorTile(x,y,1);
+    if(cur.id===GUILD_HALL){
+      ents.push({y:GM.py,d:()=>{drawChar(GM.px,GM.py,GM,'down',0);label(GM.px+8,GM.py-17,'GUILDMASTER','#7a3a2a','#fff')}});
+      guild.line.forEach((it,i)=>{if(it.wait>0||it.gone)return;ents.push({y:it.py,d:()=>{
+        drawChar(it.px,it.py,it,it.dir,0);
+        if(it.r.specialty)label(it.px+8,it.py-27,it.r.specialty.toUpperCase(),'#ffd23f','#2a2a3a');
+        label(it.px+8,it.py-17,it.r.name);
+        if(guild.mode==='lineup'&&i===guild.sel&&!it.moving)emote(it.px,it.py-24-(Math.floor(T/10)%2)*2,'▼','#fff','#e04848');
+      }})});
+    }
     AG.filter(a=>a.loc===cur.id).forEach(a=>ents.push({y:a.py,d:()=>{
       const seated=a.x===a.sx&&a.y===a.sy;
       drawChar(a.px,a.py,a,a.dir,0,{typing:a.state==='working'&&seated,wave:a.state==='waiting'&&!a.moving});
@@ -613,6 +633,88 @@ function drawMap(){
   m.onclick=e=>{const r=m.getBoundingClientRect(),x=(e.clientX-r.left)*680/r.width,y=(e.clientY-r.top)*470/r.height;const t=TOWNS.find(t=>{const b=townBox(t);return x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h});if(t)fly(t.id)};
 }
 
+
+
+/* ================= guild hall: the Guildmaster deploys roster agents ================= */
+const GM={name:'Guildmaster',x:6,y:2,px:6*TS,py:2*TS,dir:'down',moving:false,step:0,prog:0,skin:'#d9a066',hair:'#5a3a8a',shirt:'#7a3a2a',pants:'#3a3320'};
+const CLI={claude:'Claude Code',codex:'Codex',gemini:'Gemini',antigravity:'Antigravity'};
+const MAX_LINE=8;
+const guild={mode:null,line:[],sel:0,pickTown:null};
+const placeName=id=>locById(id)?.name||id;
+function spawnLine(){
+  const rs=RLIST.slice(0,MAX_LINE),n=rs.length,span=10*TS;
+  guild.line=rs.map((r,i)=>{const L=r.look||LOOKS[i%LOOKS.length];
+    return {r,skin:L[0],hair:L[1],shirt:L[2],pants:L[3],name:r.name,px:10*TS,py:2*TS,tx:Math.round(TS+(n>1?i*span/(n-1):span/2)),ty:6*TS,dir:'down',moving:false,step:0,prog:0,wait:i*14,gone:false,leaving:false}});
+}
+function clearLine(){guild.line=[];guild.mode=null;closePick()}
+function updateGuild(){
+  for(const it of guild.line){
+    if(it.wait>0){it.wait--;continue}
+    if(it.gone)continue;
+    // walk: first along y to the row, then along x (and the reverse when leaving through the front door)
+    const dy=it.ty-it.py,dx=it.tx-it.px,sp=2;
+    if(dy&&(it.leaving?!dx||Math.abs(dx)<sp:true)){it.py+=Math.sign(dy)*Math.min(sp,Math.abs(dy));it.dir=dy>0?'down':'up';it.moving=true}
+    else if(dx){it.px+=Math.sign(dx)*Math.min(sp,Math.abs(dx));it.dir=dx>0?'right':'left';it.moving=true}
+    else{it.moving=false;it.dir='down';if(it.leaving)it.gone=true}
+    it.step=Math.floor(T/8);it.prog=(T%8)/8;
+  }
+}
+function guildMenu(){
+  closePick();if(guild.line.some(it=>it.gone))clearLine();guild.mode=null;
+  const n=RLIST.length;
+  say('Guildmaster',n?`Welcome back. ${n} agent${n>1?'s':''} on the roster. Who should we send out?`:'Welcome! Your roster is empty — recruit your first agent.',[
+    {label:'Deploy an agent',fn:deployStart},
+    {label:'Recruit a new agent',fn:()=>{closeDlg();opts.onRoster('new')}},
+    {label:'Who’s where?',fn:()=>say('Guildmaster',n?RLIST.map(r=>`${r.name}${r.specialty?` (${r.specialty})`:''}: ${r.on.length?r.on.map(placeName).join(', '):'free'}`).join(' · '):'Nobody yet.',[{label:'Back',fn:guildMenu}])},
+    {label:'Bye',fn:()=>{clearLine();closeDlg()}}]);
+}
+function deployStart(){
+  closePick();
+  if(!RLIST.length)return say('Guildmaster','No agents yet. Recruit one first.',[{label:'Recruit',fn:()=>{closeDlg();opts.onRoster('new')}},{label:'Back',fn:guildMenu}]);
+  if(!guild.line.length||guild.line.some(it=>it.gone)||guild.line.length!==Math.min(RLIST.length,MAX_LINE))spawnLine();
+  guild.mode='lineup';guild.sel=Math.min(guild.sel,guild.line.length-1);lineupDialog();
+}
+function lineupDialog(){
+  const r=guild.line[guild.sel].r,more=RLIST.length>MAX_LINE?` (+${RLIST.length-MAX_LINE} more in the Roster Book)`:'';
+  say(`${r.name}${r.specialty?` · ${r.specialty}`:''}`,`${CLI[r.provider]||r.provider} — ${r.on.length?`working on ${r.on.map(placeName).join(', ')}`:'free right now'}. ← → to look at the others${more}.`,
+    [{label:'Choose',fn:pickTownFor},{label:'Back',fn:guildMenu}]);
+}
+function guildShift(d){const n=guild.line.length;if(!n)return;guild.sel=(guild.sel+d+n)%n;lineupDialog()}
+function pickTownFor(){
+  const r=guild.line[guild.sel].r;guild.mode='pick';
+  const towns=TOWNS.map(t=>({t,ls:MAPS[t.id].locs.filter(l=>DEPLOYABLE.has(l.id)&&!r.on.includes(l.id))})).filter(x=>x.ls.length);
+  if(!towns.length)return say('Guildmaster',`${r.name} already works everywhere there is a project folder.`,[{label:'Back',fn:deployStart}]);
+  say(r.name,'Where to? Pick a town.',[{label:'Back',fn:()=>{closePick();deployStart()}}]);
+  openPick('WHICH TOWN?',towns.map(x=>({label:x.t.name,sub:`${x.ls.length} place${x.ls.length>1?'s':''}`,fn:()=>{
+    say(r.name,`Where in ${x.t.short}?`,[{label:'Back',fn:pickTownFor}]);
+    openPick(`WHERE IN ${x.t.short.toUpperCase()}?`,x.ls.map(l=>({label:l.name,sub:l.district||'',fn:()=>{closePick();promptFor(r,l)}})),pickTownFor);
+  }})),()=>{closePick();deployStart()});
+}
+function promptFor(r,l){
+  guild.mode='prompt';
+  ask(r.name,`Off to ${l.name} (${MAPS[l.town].town.short}). What should I do there?`,task=>doDeploy(r,l,task),'Type the task, then Enter');
+}
+async function doDeploy(r,l,task){
+  say(r.name,'…');
+  try{
+    await api.assign(r.id,l.id,task);
+    const it=guild.line.find(x=>x.r.id===r.id);if(it){it.leaving=true;it.tx=6*TS;it.ty=9*TS}
+    r.on=[...r.on,l.id];guild.mode=null;
+    toast(`🚀 ${r.name} deployed to ${l.name}`,null,l);timers.push(setTimeout(sync,1500));
+    say('Guildmaster',`${r.name} is on the way to ${l.name}. Anyone else?`,[{label:'Deploy another',fn:deployStart},{label:'Done',fn:()=>{clearLine();guildMenu()}}]);
+  }catch(e){say('Guildmaster',`Couldn’t deploy ${r.name}: ${e.message}`,[{label:'Back',fn:deployStart}])}
+}
+/* place picker panel (#pick) */
+let pickOn=false,pickItems=[],pickSel=0,pickBackFn=null;
+function openPick(title,items,back){pickOn=true;pickItems=items;pickSel=0;pickBackFn=back;pickT.textContent=title;pickEl.classList.add('on');drawPick()}
+function drawPick(){pickL.innerHTML='';pickItems.forEach((it,i)=>{const li=document.createElement('li');if(i===pickSel)li.className='sel';
+  const a=document.createElement('span');a.textContent=it.label;const b=document.createElement('small');b.textContent=it.sub||'';li.append(a,b);
+  li.onmouseenter=()=>{pickSel=i;drawPick()};li.onclick=()=>{pickSel=i;pickChoose()};pickL.appendChild(li)});
+  pickL.children[pickSel]?.scrollIntoView({block:'nearest'})}
+function pickMove(d){if(!pickItems.length)return;pickSel=(pickSel+(d==='down'||d==='right'?1:pickItems.length-1))%pickItems.length;drawPick()}
+function pickChoose(){const it=pickItems[pickSel];if(it)it.fn()}
+function pickBack(){const f=pickBackFn;closePick();if(f)f()}
+function closePick(){pickOn=false;pickEl&&pickEl.classList.remove('on')}
 
 /* ================= bike ================= */
 function drawBike(p){const px=p.px,py=p.py;

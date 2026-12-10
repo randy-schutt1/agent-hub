@@ -46,6 +46,7 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
           getAgents: () => fetch('/api/agents', { cache: 'no-store' }).then(r => r.json()),
           send: (agentId: string, text: string) => post('/api/message', { agentId, text }),
           summon: (buildingId: string, task: string, agent: string) => post('/api/summon', { buildingId, task, agent }),
+          assign: (agentId: string, buildingId: string, task: string) => post('/api/roster', { op: 'assign', agentId, buildingId, task }),
           reply: (agentId: string) => fetch(`/api/reply?agentId=${encodeURIComponent(agentId)}`, { cache: 'no-store', headers: { 'x-agent-hub': '1' } }).then(r => r.json()),
         },
       }) as Engine;
@@ -68,6 +69,7 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
       <div id="toast" />
       <div id="hint">Arrows / WASD walk · Shift run · B bike · T travel · R roster · Space talk · M map</div>
       <div id="dlg"><div id="dName" /><div id="dText" /><input id="dIn" autoComplete="off" /><div id="dOpts" /><div id="dMore">▼</div></div>
+      <div id="pick"><h3 id="pickT" /><ul id="pickL" /></div>
       <div id="map"><div id="mapBox"><h2><span>THE REGION</span><span className="sub">click a town to fly there · Esc</span></h2><canvas id="mapCv" /></div></div>
       <div id="pad">
         <button data-d="up" style={{ left: 44, top: 0 }}>▲</button>

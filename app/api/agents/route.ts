@@ -2,6 +2,7 @@ import { guard } from '@/lib/server/guard';
 import { listAgents } from '@/lib/server/sessions';
 import { listRuns } from '@/lib/server/runs';
 import { bindAssignments, decorate, withRoster } from '@/lib/server/roster';
+import { deployableBuildings } from '@/lib/server/buildings';
 
 export async function GET(req: Request) {
   const blocked = guard(req); if (blocked) return blocked;
@@ -11,7 +12,9 @@ export async function GET(req: Request) {
   return Response.json({
     agents: decorate(agents, roster),
     runs: runs.slice(-40),
-    roster: roster.agents.filter(a => !a.retiredAt).map(a => ({ id: a.id, name: a.name })),
+    // what the Guild Hall line-up needs: who, their specialty/look/CLI, and where they already work
+    roster: roster.agents.filter(a => !a.retiredAt).map(a => ({ id: a.id, name: a.name, specialty: a.specialty || '', provider: a.provider, look: a.look, on: a.assignments.filter(s => !s.endedAt).map(s => s.buildingId) })),
+    deployable: deployableBuildings(),
     at: new Date().toISOString(),
   });
 }

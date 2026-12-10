@@ -27,6 +27,13 @@ describe('roster operations', () => {
     expect((await readRoster()).agents.map(a => a.name)).toEqual(['Quinn']);
   });
 
+  it('keeps a short specialty for the Guild Hall line-up', async () => {
+    const { createAgent, updateAgent } = await mod();
+    const q = await createAgent({ name: 'Quinn', specialty: '  Frontend   engineering and much more text than fits ' });
+    expect(q.specialty).toBe('Frontend engineering and');
+    expect((await updateAgent(q.id, { specialty: 'Research' })).specialty).toBe('Research');
+  });
+
   it('one agent works several projects; never twice in the same building', async () => {
     const { createAgent, reserveAssignment, readRoster } = await mod();
     const q = await createAgent({ name: 'Quinn', provider: 'claude' });
