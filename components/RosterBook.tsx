@@ -6,8 +6,10 @@ import ModelPicker from './ModelPicker';
 
 type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
 type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean; model: string | null } | null;
-type AsgRun = { id: string; kind: 'message' | 'summon'; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; modelSource: ModelSource | null; ranModel: string | null; startedAt: string };
-type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null };
+type AsgRun = { id: string; kind: 'message' | 'summon'; agent: Provider; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; modelSource: ModelSource | null; ranModel: string | null; startedAt: string; routine?: boolean };
+type Routine = { id: string; name: string; providers: Provider[]; schedule: string; nextRun: string | null; lastSuccess: string | null; reportRunId: string | null;
+  last: { id: string; status: string; provider: Provider; outcome: string | null; counts: { added: number; skipped: number; held: number } | null; note: string | null } | null };
+type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null; routine: Routine | null };
 type RAgent = { id: string; name: string; provider: Provider; persona: string; specialty?: string; look: Look; models?: Partial<Record<PickProvider, string>>; assignments: Asg[] };
 type Free = { id: string; name: string; role: string; kind: Provider; title: string; state: string; ageSec: number; buildingName: string; town: string };
 type Bld = { id: string; name: string; town: string; district?: string; hasFolder: boolean };
@@ -102,9 +104,10 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
                 <table><tbody>
                   <tr><th>PROJECT</th><th>PLATFORM · MODEL</th><th>STATUS</th><th /></tr>
                   {agent.assignments.map(s => (
-                    <Row key={s.id} s={s} models={models} agentDefault={agent.models?.[s.provider as PickProvider]} open={msgFor === s.id} onToggle={() => setMsgFor(msgFor === s.id ? null : s.id)}
+                    <Row key={s.id} s={s} models={models} agentModels={agent.models} agentDefault={agent.models?.[s.provider as PickProvider]} open={msgFor === s.id} onToggle={() => setMsgFor(msgFor === s.id ? null : s.id)}
                       onSend={async (text, model) => { if (s.agentId && await act({ agentId: s.agentId, text, model: model || undefined }, '/api/message')) setMsgFor(null); }}
                       onRetry={async model => !!(s.run && await act({ runId: s.run.id, model: model || undefined }, '/api/retry'))}
+                      onRunRoutine={async (provider, model) => !!(s.routine && await act({ op: 'run', id: s.routine.id, provider, model: model || undefined }, '/api/routines'))}
                       onGo={() => (s.agentId && s.live ? onGoAgent(s.agentId) : onGoBuilding(s.buildingId))}
                       onEnd={() => act({ op: 'end', agentId: agent.id, assignmentId: s.id })} />
                   ))}
@@ -128,15 +131,19 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
   );
 }
 
-function Row({ s, models, agentDefault, open, onToggle, onSend, onRetry, onGo, onEnd }: { s: Asg; models: ModelsReport | null; agentDefault?: string; open: boolean; onToggle(): void; onSend(t: string, model: string): void; onRetry(model: string): Promise<boolean>; onGo(): void; onEnd(): void }) {
+function Row({ s, models, agentModels, agentDefault, open, onToggle, onSend, onRetry, onRunRoutine, onGo, onEnd }: { s: Asg; models: ModelsReport | null; agentModels?: Partial<Record<PickProvider, string>>; agentDefault?: string; open: boolean; onToggle(): void; onSend(t: string, model: string): void; onRetry(model: string): Promise<boolean>; onRunRoutine(provider: Provider, model: string): Promise<boolean>; onGo(): void; onEnd(): void }) {
   const [text, setText] = useState('');
   const [model, setModel] = useState('');
   const [retrying, setRetrying] = useState(false);
+  const [running, setRunning] = useState(false);
+  const rt = s.routine;
+  const [rtCli, setRtCli] = useState<Provider>(rt?.providers[0] ?? s.provider);
+  const lastCounts = rt?.last?.counts ? `${rt.last.counts.added} added, ${rt.last.counts.skipped} skipped, ${rt.last.counts.held} held` : rt?.last?.status === 'running' ? 'running now' : rt?.last?.outcome === 'failed' ? 'last run failed' : '';
   const [reading, setReading] = useState<string | null>(null);
   const st = asgState(s);
   const failed = s.run?.status === 'failed';
   const status = failed ? `Failed: ${s.run!.result || 'no error message'}`
-    : s.run?.status === 'running' ? (s.run.kind === 'message' ? 'Working on your message…' : 'Starting…')
+    : s.run?.status === 'running' ? (s.run.routine ? `Running ${rt?.name ?? 'routine'}…` : s.run.kind === 'message' ? 'Working on your message…' : 'Starting…')
     : s.live ? (s.live.ask && (st === 'waiting' || st === 'error') ? s.live.ask : s.live.title) : 'Starting…';
   const canMsg = !!s.agentId && !!s.live && s.live.canMessage;
   const read = async () => {
@@ -150,11 +157,14 @@ function Row({ s, models, agentDefault, open, onToggle, onSend, onRetry, onGo, o
     <>
       <tr>
         <td>{s.buildingName}<small>{s.town}{s.origin === 'adopted' ? ' · adopted' : ''}</small></td>
-        <td><span className="cli">{CLI[s.provider]}</span><small>{modelLabel(s.run, s.live?.model)}{s.run?.modelSource && s.run.modelSource !== 'run' && s.run.status === 'done' ? ` · ${s.run.modelSource === 'agent' ? 'agent default' : s.run.modelSource === 'hub' ? 'Hub default' : 'CLI default'}` : ''}</small></td>
-        <td className={failed ? 'failed' : ''}><span className={'dot ' + st} /> {status} {s.live && <small className="age">{ago(s.live.ageSec)}</small>}</td>
+        <td><span className="cli">{CLI[s.run?.routine ? s.run.agent : s.provider]}</span><small>{modelLabel(s.run, s.live?.model)}{s.run?.modelSource && s.run.modelSource !== 'run' && s.run.status === 'done' ? ` · ${s.run.modelSource === 'agent' ? 'agent default' : s.run.modelSource === 'hub' ? 'Hub default' : 'CLI default'}` : ''}</small></td>
+        <td className={failed ? 'failed' : ''}><span className={'dot ' + st} /> {status} {s.live && <small className="age">{ago(s.live.ageSec)}</small>}
+          {rt && <small className="rt">{rt.name} · {rt.schedule}{rt.nextRun ? ` · next ${rt.nextRun}` : ''}{lastCounts ? ` · last: ${lastCounts}` : ''}</small>}</td>
         <td className="acts">
           <button disabled={!s.live && !s.run} onClick={read}>{reading !== null ? 'Close' : failed ? 'Error' : 'Read'}</button>
           {failed && <button onClick={() => { setRetrying(!retrying); setModel(''); }}>{retrying ? 'Cancel' : 'Retry'}</button>}
+          {rt && <button disabled={!rt.reportRunId} title={rt.reportRunId ? 'Latest report' : 'No report yet'} onClick={() => window.open(`/api/routines?report=${rt.reportRunId}`, '_blank')}>Report</button>}
+          {rt && <button onClick={() => { setRunning(!running); setModel(''); }}>{running ? 'Cancel' : 'Run now'}</button>}
           <button disabled={!canMsg} title={canMsg ? '' : s.live ? 'Reply in the Antigravity app' : 'Waiting for the session to start'} onClick={() => { setModel(''); onToggle(); }}>Message</button>
           <button onClick={onGo}>Go</button>
           <button onClick={onEnd}>End</button>
@@ -164,8 +174,16 @@ function Row({ s, models, agentDefault, open, onToggle, onSend, onRetry, onGo, o
       {retrying && failed && (
         <tr className="msg"><td colSpan={4}><div className="line">
           <span className="lbl">Retry the {s.run!.kind === 'summon' ? 'assignment' : 'message'} with</span>
-          <ModelPicker provider={s.provider} value={model} onChange={setModel} models={models} agentDefault={agentDefault} />
+          <ModelPicker provider={s.run!.agent ?? s.provider} value={model} onChange={setModel} models={models} agentDefault={agentModels?.[(s.run!.agent ?? s.provider) as PickProvider]} />
           <button className="btn" onClick={async () => { if (await onRetry(model)) setRetrying(false); }}>Retry</button>
+        </div></td></tr>
+      )}
+      {running && rt && (
+        <tr className="msg"><td colSpan={4}><div className="line">
+          <span className="lbl">Run {rt.name} on</span>
+          <select value={rtCli} onChange={e => { setRtCli(e.target.value as Provider); setModel(''); }}>{rt.providers.filter(p => p !== 'antigravity').map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select>
+          <ModelPicker provider={rtCli} value={model} onChange={setModel} models={models} agentDefault={agentModels?.[rtCli as PickProvider]} />
+          <button className="btn" onClick={async () => { if (await onRunRoutine(rtCli, model)) setRunning(false); }}>Run</button>
         </div></td></tr>
       )}
       {open && (

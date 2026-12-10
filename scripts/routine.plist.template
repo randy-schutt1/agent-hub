@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Install: scripts/install-routine.sh <routine-id> <HH> <MM>. launchd uses this Mac's local time zone. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.agenthub.routine.__ID__</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>__DIR__/scripts/routine-tick.sh</string><string>__ID__</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>__HOUR__</integer><key>Minute</key><integer>__MINUTE__</integer></dict>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:__HOME__/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <!-- keep Agent Hub running if this job had to start it -->
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardOutPath</key><string>__HOME__/.agent-hub/routines/tick.launchd.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.agent-hub/routines/tick.launchd.log</string>
+</dict>
+</plist>

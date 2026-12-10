@@ -29,6 +29,17 @@ export type Run = {
   agentId?: string;
   /** summon runs that start a roster assignment */
   rosterAgentId?: string; assignmentId?: string;
+  /** research runs may search and read the web and read files, and can change nothing (per-CLI flags in `command`) */
+  tools?: 'research';
+  /** a routine run (e.g. Nura's daily job search): its inputs, and what Agent Hub did with the answer */
+  routine?: RoutineRunInfo;
+};
+export type RoutineRunInfo = {
+  id: string; trigger: 'manual' | 'schedule' | 'fallback'; attempt: number; contextDir: string;
+  window: { from: string; to: string; basis: 'first' | 'since-last-success' };
+  /** set once Agent Hub has handled the finished run (saved leads, wrote the report) */
+  processed?: 'claimed' | 'done'; outcome?: 'success' | 'held' | 'failed';
+  reportFile?: string; counts?: { added: number; skipped: number; held: number }; note?: string; fallbackRunId?: string;
 };
 export type NewRun = Omit<Run, 'id' | 'startedAt' | 'status' | 'pid'>;
 
@@ -43,7 +54,14 @@ const RUNS = {
   beforeSave: (runs: Run[]) => { const cut = runs.length - KEEP; return runs.filter((r, i) => i >= cut || r.status === 'running'); },
 };
 const withRuns = <T,>(fn: (runs: Run[]) => T | Promise<T>) => withJson(RUNS, fn);
-const patchRun = (id: string, fn: (r: Run) => void) => withRuns(runs => { const r = runs.find(x => x.id === id); if (r) fn(r); });
+export const patchRun = (id: string, fn: (r: Run) => void) => withRuns(runs => { const r = runs.find(x => x.id === id); if (r) fn(r); });
+/** Claim a finished routine run for processing exactly once (two pollers can't both handle it). */
+export const claimRoutineRun = (id: string) => withRuns(runs => {
+  const r = runs.find(x => x.id === id);
+  if (!r?.routine || r.status === 'running' || r.routine.processed) return null;
+  r.routine.processed = 'claimed';
+  return { ...r, routine: { ...r.routine } };
+});
 
 /** Read-only view of the store, for discovery; never blocks and never writes. */
 export const readRunsSnapshot = () => readJson(RUNS);
@@ -179,16 +197,20 @@ const bin = (name: string, env: string) => process.env[env] || name;
 
 async function command(run: Run): Promise<{ cmd: string; args: string[]; env: NodeJS.ProcessEnv }> {
   const { OUT } = paths();
+  const research = run.tools === 'research', ctx = run.routine?.contextDir;
   if (run.agent === 'claude') {
     const mode = process.env.AGENT_HUB_PERMISSION_MODE; // optional; unset = the CLI's own default
+    // research: web + reading only; tools that change things are refused outright (headless runs can't ask)
+    const tools = research ? ['--allowedTools', 'WebSearch,WebFetch,Read,Glob,Grep', '--disallowedTools', 'Bash,Edit,Write,NotebookEdit', ...(ctx ? ['--add-dir', ctx] : [])] : [];
     return { cmd: bin('claude', 'AGENT_HUB_CLAUDE_BIN'), env: process.env,
-      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : []), ...(run.model ? ['--model', run.model] : []), ...(mode ? ['--permission-mode', mode] : [])] };
+      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : []), ...(run.model ? ['--model', run.model] : []), ...(mode && !research ? ['--permission-mode', mode] : []), ...tools] };
   }
   if (run.agent === 'gemini') {
     // a new Gemini session gets an id we choose, so it can be found and resumed later
     const gmode = process.env.AGENT_HUB_GEMINI_APPROVAL_MODE; // optional; unset = Gemini's own default
     return { cmd: bin('gemini', 'AGENT_HUB_GEMINI_BIN'), env: await geminiEnv(),
-      args: ['-p', run.text, '-o', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : ['--session-id', (run.newSessionId = randomUUID())]), ...(run.model ? ['-m', run.model] : []), ...(gmode ? ['--approval-mode', gmode] : [])] };
+      args: ['-p', run.text, '-o', 'json', ...(run.sessionId ? ['--resume', run.sessionId] : ['--session-id', (run.newSessionId = randomUUID())]), ...(run.model ? ['-m', run.model] : []),
+        ...(research ? ['--approval-mode', 'default', '--allowed-tools', 'google_web_search,web_fetch,read_file,read_many_files,glob,search_file_content', ...(ctx ? ['--include-directories', ctx] : [])] : gmode ? ['--approval-mode', gmode] : [])] };
   }
   if (run.agent === 'antigravity') {
     const amode = process.env.AGENT_HUB_AGY_MODE, amodel = process.env.AGENT_HUB_AGY_MODEL; // optional
@@ -198,10 +220,11 @@ async function command(run: Run): Promise<{ cmd: string; args: string[]; env: No
   }
   // Codex: Agent Hub's own model and sandbox (.env.local) go on the command line, so ~/.codex/config.toml is never edited.
   const last = path.join(OUT, run.id + '.last');
-  const cmodel = run.model, csandbox = codexSandbox();
+  // research: live web search (search + open page) and a read-only sandbox, whatever .env.local says
+  const cmodel = run.model, csandbox = research ? 'read-only' : codexSandbox();
   const opts = ['--json', '--skip-git-repo-check', '-o', last, ...(cmodel ? ['-m', cmodel] : []), ...(csandbox ? ['-c', `sandbox_mode="${csandbox}"`] : [])];
   return { cmd: bin('codex', 'AGENT_HUB_CODEX_BIN'), env: process.env,
-    args: run.sessionId ? ['exec', 'resume', ...opts, run.sessionId, run.text] : ['exec', ...opts, run.text] };
+    args: [...(research ? ['--search'] : []), ...(run.sessionId ? ['exec', 'resume', ...opts, run.sessionId, run.text] : ['exec', ...opts, run.text])] };
 }
 
 const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
@@ -265,6 +288,28 @@ function agyBin(): string {
   if (process.env.AGENT_HUB_AGY_BIN) return process.env.AGENT_HUB_AGY_BIN;
   const local = path.join(os.homedir(), '.local/bin/agy');
   return fs.existsSync(local) ? local : 'agy';
+}
+
+/** A finished run's whole answer (run.result is cut at RESULT_MAX), for callers that parse it. */
+export async function fullRunText(r: Run): Promise<string> {
+  const raw = await fsp.readFile(path.join(paths().OUT, r.id + '.out'), 'utf8').catch(() => '');
+  if (r.agent === 'codex') {
+    const last = await codexLast(r.id);
+    if (last.trim()) return last;
+    let answer = '';
+    for (const line of raw.split('\n')) { try { const e = JSON.parse(line); if (e.type === 'item.completed' && e.item?.type === 'agent_message' && e.item.text) answer = e.item.text; } catch { /* log line */ } }
+    return answer;
+  }
+  try {
+    if (r.agent === 'claude') return String(JSON.parse(raw.trim().split('\n').filter(Boolean).pop() || '{}').result ?? '');
+    if (r.agent === 'gemini') return String(JSON.parse(raw.slice(raw.indexOf('{'))).response ?? '');
+    if (r.agent === 'antigravity') {
+      const lines = raw.trim().split('\n').filter(l => l.trim().startsWith('{'));
+      for (let i = lines.length - 1; i >= 0; i--) { try { const j = JSON.parse(lines[i]); if (j.response !== undefined) return String(j.response); } catch { /* keep scanning */ } }
+      return String(JSON.parse(raw.slice(raw.indexOf('{'))).response ?? '');
+    }
+  } catch { /* fall back to the stored result */ }
+  return r.result || '';
 }
 
 /** For Codex runs the final message is written to a side file; prefer it when present. */

@@ -2,6 +2,7 @@ import { guard } from '@/lib/server/guard';
 import { listRuns, startRun } from '@/lib/server/runs';
 import { attachRun, readRoster, ownerOf } from '@/lib/server/roster';
 import { ModelError, modelFields } from '@/lib/server/modelpick';
+import { runRoutine, RoutineError } from '@/lib/server/routines';
 
 // Retry a failed run: same agent, session, folder and text, as a new run. { model } picks the model for
 // this retry only (else the agent's default, else Agent Hub's). The failed run stays in history as it was.
@@ -11,6 +12,11 @@ export async function POST(req: Request) {
   const prev = (await listRuns()).find(r => r.id === runId);
   if (!prev) return Response.json({ error: 'No such run.' }, { status: 404 });
   if (prev.status !== 'failed') return Response.json({ error: 'Only a failed run can be retried.' }, { status: 409 });
+  // a routine run is retried as a fresh run of the routine (new window, inputs and read-only tools), never as raw text
+  if (prev.routine) {
+    try { return Response.json({ run: await runRoutine(prev.routine.id, { provider: prev.agent, model: model || undefined }) }); }
+    catch (e) { return Response.json({ error: (e as Error).message }, { status: e instanceof RoutineError || e instanceof ModelError ? e.status : 500 }); }
+  }
   try {
     const roster = await readRoster();
     const agent = prev.rosterAgentId ? roster.agents.find(a => a.id === prev.rosterAgentId && !a.retiredAt) : prev.agentId ? ownerOf(roster, prev.agentId) : undefined;

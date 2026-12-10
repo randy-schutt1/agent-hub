@@ -3,12 +3,14 @@ import { listAgents } from '@/lib/server/sessions';
 import { listRuns } from '@/lib/server/runs';
 import { bindAssignments, decorate, withRoster } from '@/lib/server/roster';
 import { deployableBuildings } from '@/lib/server/buildings';
+import { ensureWatcher } from '@/lib/server/routines';
 
 export async function GET(req: Request) {
   const blocked = guard(req); if (blocked) return blocked;
   const [agents, runs] = await Promise.all([listAgents(), listRuns()]);
   // a summon that just produced its session id becomes that assignment's session (writes only on change)
   const roster = await withRoster(r => { bindAssignments(r, runs, agents); return r; });
+  if (runs.some(r => r.routine && r.routine.processed !== 'done')) ensureWatcher(); // e.g. after a server restart mid-run
   return Response.json({
     agents: decorate(agents, roster),
     runs: runs.slice(-40),

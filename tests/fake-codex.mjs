@@ -5,10 +5,13 @@
 //   model-rejected  – the API refuses the model: error + turn.failed events, no answer, exit 1
 //   log-error       – an "ERROR: {…}" line on stderr only (no events, no answer), exit 1
 //   no-answer       – the turn completes but there is no final message
-// FAKE_ARGS_FILE, when set, receives the argv as JSON.
+//   quota           – the account is out of usage: error + turn.failed, exit 1
+// FAKE_ANSWER_FILE, when set, is the final answer (instead of "ok:…").
+// FAKE_ARGS_FILE, when set, receives the argv as JSON. A leading --search (top-level flag) is accepted.
 import fs from 'node:fs';
-const args = process.argv.slice(2);
-if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(process.env.FAKE_ARGS_FILE, JSON.stringify(args));
+const argv = process.argv.slice(2);
+const args = argv[0] === '--search' ? argv.slice(1) : argv;
+if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(process.env.FAKE_ARGS_FILE, JSON.stringify(argv));
 const val = f => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
 const resume = args[1] === 'resume' ? args[args.length - 2] : null;
 const prompt = args[args.length - 1];
@@ -35,8 +38,13 @@ setTimeout(() => {
     ev({ type: 'turn.failed', error: { message: apiError } });
     process.exit(1);
   }
+  if (mode === 'quota') {
+    const m = "You've hit your usage limit. Upgrade to Pro or try again in 3 days.";
+    ev({ type: 'error', message: m }); ev({ type: 'turn.failed', error: { message: m } });
+    process.exit(1);
+  }
   if (mode === 'no-answer') { if (out) fs.writeFileSync(out, ''); ev({ type: 'turn.completed', usage: {} }); return; }
-  const text = `ok:${model}:${prompt}`;
+  const text = process.env.FAKE_ANSWER_FILE ? fs.readFileSync(process.env.FAKE_ANSWER_FILE, 'utf8') : `ok:${model}:${prompt}`;
   ev({ type: 'item.completed', item: { id: 'item_1', type: 'agent_message', text } });
   ev({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
   if (out) fs.writeFileSync(out, text);

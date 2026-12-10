@@ -17,6 +17,8 @@ export type Assignment = {
   sessionId?: string;
   /** the summon run that is creating this assignment's session */
   runId?: string;
+  /** sessions this assignment runs in on other CLIs (a routine falls back to them when its own CLI is out of tokens) */
+  alt?: Partial<Record<Provider, string>>;
   createdAt: string; endedAt?: string;
 };
 export type RosterAgent = {
@@ -40,6 +42,11 @@ export const withRoster = <T,>(fn: (r: Roster) => T | Promise<T>) => withJson(SP
 
 const active = (r: Roster) => r.agents.filter(a => !a.retiredAt);
 const live = (a: RosterAgent) => a.assignments.filter(s => !s.endedAt);
+/** Every session key an assignment owns: its own, plus its sessions on other CLIs. */
+export const assignmentKeys = (s: Assignment) => [
+  ...(s.sessionId ? [agentKey(s.provider, s.sessionId)] : []),
+  ...Object.entries(s.alt || {}).filter(([, id]) => id).map(([p, id]) => agentKey(p as Provider, id!)),
+];
 export class RosterError extends Error { status = 400; constructor(msg: string, status = 400) { super(msg); this.status = status; } }
 
 /* ---------- pure logic (tested directly) ---------- */
@@ -47,7 +54,7 @@ export class RosterError extends Error { status = 400; constructor(msg: string, 
 /** Bind assignments still waiting for a session to the session their summon run created. */
 export function bindAssignments(roster: Roster, runs: Run[], agents: AgentInfo[]): boolean {
   let changed = false;
-  const taken = new Set(roster.agents.flatMap(a => live(a).filter(s => s.sessionId).map(s => agentKey(s.provider, s.sessionId!))));
+  const taken = new Set(roster.agents.flatMap(a => live(a).flatMap(assignmentKeys)));
   for (const ag of active(roster)) for (const s of live(ag)) {
     if (s.sessionId || !s.runId) continue;
     const run = runs.find(r => r.id === s.runId);
@@ -68,13 +75,13 @@ export type Decorated = AgentInfo & { rosterId?: string; assignmentId?: string; 
 /** Give assigned sessions their roster name and look; keep freelancers from borrowing a roster name. */
 export function decorate(agents: AgentInfo[], roster: Roster): Decorated[] {
   const byKey = new Map<string, { a: RosterAgent; s: Assignment }>();
-  for (const a of active(roster)) for (const s of live(a)) if (s.sessionId) byKey.set(agentKey(s.provider, s.sessionId), { a, s });
+  for (const a of active(roster)) for (const s of live(a)) for (const k of assignmentKeys(s)) byKey.set(k, { a, s });
   const names = new Set(active(roster).map(a => a.name.toLowerCase()));
   return agents.map(x => {
     const m = byKey.get(x.id);
     if (m) {
       // an assigned session's first prompt is its persona prompt — show what it last said instead
-      const title = x.title.startsWith(`You are ${m.a.name}, a named agent`) ? (x.last || `${m.a.name}’s assignment`) : x.title;
+      const title = x.title.startsWith(`You are ${m.a.name}`) ? (x.last || `${m.a.name}’s assignment`) : x.title;
       return { ...x, title, name: m.a.name, rosterId: m.a.id, assignmentId: m.s.id, look: m.a.look };
     }
     return names.has(x.name.toLowerCase()) ? { ...x, name: `${x.name} ${x.sessionId.slice(0, 3)}` } : x;
@@ -92,7 +99,7 @@ export function personaPrompt(a: Pick<RosterAgent, 'name' | 'persona'>, building
 
 /** The roster agent whose active assignment uses this session (provider + session id key), if any. */
 export function ownerOf(roster: Roster, sessionKey: string): RosterAgent | undefined {
-  return active(roster).find(a => live(a).some(s => s.sessionId && agentKey(s.provider, s.sessionId) === sessionKey));
+  return active(roster).find(a => live(a).some(s => assignmentKeys(s).includes(sessionKey)));
 }
 
 /* ---------- operations (each one locked read–modify–write) ---------- */
@@ -158,6 +165,11 @@ export const reserveAssignment = (agentId: string, buildingId: string, prov?: Pr
 export const attachRun = (agentId: string, assignmentId: string, runId: string, sessionId?: string) => withRoster(r => {
   const s = find(r, agentId).assignments.find(x => x.id === assignmentId); if (s) { s.runId = runId; if (sessionId) s.sessionId = sessionId; }
 });
+/** Remember the session a fallback CLI created for this assignment, so later runs on that CLI continue it. */
+export const setAltSession = (agentId: string, assignmentId: string, prov: Provider, sessionId: string) => withRoster(r => {
+  const s = find(r, agentId).assignments.find(x => x.id === assignmentId);
+  if (s && s.provider !== prov && !s.alt?.[prov]) s.alt = { ...(s.alt || {}), [prov]: sessionId };
+});
 export const dropAssignment = (agentId: string, assignmentId: string) => withRoster(r => {
   const a = find(r, agentId); a.assignments = a.assignments.filter(x => x.id !== assignmentId);
 });
@@ -171,7 +183,7 @@ export const endAssignment = (agentId: string, assignmentId: string) => withRost
 /** Adopt a discovered session: it becomes one of this agent's assignments, in the session's building. */
 export const adoptSession = (agentId: string, session: AgentInfo) => withRoster(r => {
   const a = find(r, agentId);
-  const owner = active(r).find(x => live(x).some(s => s.sessionId && agentKey(s.provider, s.sessionId) === session.id));
+  const owner = active(r).find(x => live(x).some(s => assignmentKeys(s).includes(session.id)));
   if (owner) throw new RosterError(`That session already belongs to ${owner.name}.`, 409);
   if (live(a).some(s => s.buildingId === session.buildingId)) throw new RosterError(`${a.name} already works in that project — one assignment per project.`, 409);
   const s: Assignment = { id: randomUUID().slice(0, 8), buildingId: session.buildingId, provider: session.kind, origin: 'adopted', sessionId: session.sessionId, createdAt: now() };
