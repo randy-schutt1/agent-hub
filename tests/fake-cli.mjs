@@ -4,7 +4,7 @@
 //                     modelUsage naming the --model it was given (or FAKE_RAN_MODEL: a different model ran)
 //   fail            – prints garbage and exits 1
 //   model-rejected  – Claude-style error result for the requested model
-// FAKE_ARGS_FILE, when set, receives the argv as JSON.
+// FAKE_ANSWER_FILE, when set, is the result text. FAKE_ARGS_FILE, when set, receives the argv as JSON.
 import fs from 'node:fs';
 const args = process.argv.slice(2);
 if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(process.env.FAKE_ARGS_FILE, JSON.stringify(args));
@@ -20,6 +20,6 @@ if (mode === 'model-rejected') {
 }
 const ran = process.env.FAKE_RAN_MODEL || model;
 setTimeout(() => {
-  process.stdout.write(JSON.stringify({ is_error: false, result: `ok:${prompt}`, session_id: resume || `new-${prompt}`,
+  process.stdout.write(JSON.stringify({ is_error: false, result: process.env.FAKE_ANSWER_FILE ? fs.readFileSync(process.env.FAKE_ANSWER_FILE, 'utf8') : `ok:${prompt}`, session_id: resume || `new-${prompt}`,
     modelUsage: { [ran]: { outputTokens: 120 }, 'claude-haiku-helper': { outputTokens: 3 } } }) + '\n');
 }, 10 + Math.floor(Math.random() * 190));

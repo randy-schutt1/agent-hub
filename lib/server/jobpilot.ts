@@ -1,0 +1,96 @@
+import 'server-only';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import type { Existing } from '../leads';
+
+// JobPilot (apps/job-search-app) keeps its jobs in Supabase. Agent Hub talks to it over HTTPS with
+// the same public key and fixed single user JobPilot itself uses (read from JobPilot's .env.local),
+// and it can ONLY read and create: `request` refuses any method but GET and POST, and nothing here
+// sends PATCH, PUT or DELETE. New records mirror JobPilot's own create path (applications-service
+// `create` + its timeline "Application Created" event): status "Saved", the state before Autopilot
+// moves a job to "Preparing" (application prep).
+
+export const JOBPILOT_USER = process.env.AGENT_HUB_JOBPILOT_USER_ID || '11111111-1111-1111-1111-111111111111';
+export const jobpilotDir = () => process.env.AGENT_HUB_JOBPILOT_DIR || path.join(os.homedir(), 'projects/apps/job-search-app');
+/** Where a record opens in JobPilot (the hosted app; it reads the same database). */
+export const recordUrl = (id: string) => `${process.env.AGENT_HUB_JOBPILOT_WEB || 'https://job-search-app-sigma-pearl.vercel.app'}/applications/${id}`;
+
+type Conn = { url: string; key: string };
+async function conn(): Promise<Conn> {
+  if (process.env.AGENT_HUB_JOBPILOT_SUPABASE_URL && process.env.AGENT_HUB_JOBPILOT_SUPABASE_KEY) {
+    return { url: process.env.AGENT_HUB_JOBPILOT_SUPABASE_URL, key: process.env.AGENT_HUB_JOBPILOT_SUPABASE_KEY };
+  }
+  const raw = await fsp.readFile(path.join(jobpilotDir(), '.env.local'), 'utf8').catch(() => '');
+  const env = Object.fromEntries(raw.split('\n').filter(l => /^[A-Z_]+=/.test(l)).map(l => { const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1).trim().replace(/^"|"$/g, '')]; }));
+  if (!env.NEXT_PUBLIC_SUPABASE_URL || !env.NEXT_PUBLIC_SUPABASE_ANON_KEY) throw new Error(`Can't find JobPilot's database settings in ${jobpilotDir()}/.env.local.`);
+  return { url: env.NEXT_PUBLIC_SUPABASE_URL, key: env.NEXT_PUBLIC_SUPABASE_ANON_KEY };
+}
+
+async function request<T>(method: 'GET' | 'POST', route: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  if (method !== 'GET' && method !== 'POST') throw new Error('JobPilot access is read and create only.');
+  const c = await conn();
+  const r = await fetch(`${c.url}/rest/v1/${route}`, {
+    method, body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { apikey: c.key, Authorization: `Bearer ${c.key}`, 'content-type': 'application/json', ...headers },
+    signal: AbortSignal.timeout(30e3),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`JobPilot ${method} ${route.split('?')[0]} failed (${r.status}): ${text.slice(0, 300)}`);
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+async function all<T>(route: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = await request<T[]>('GET', route, undefined, { Range: `${from}-${from + 999}`, 'Range-Unit': 'items' });
+    out.push(...page);
+    if (page.length < 1000) return out;
+  }
+}
+
+type AppRow = { id: string; company_id: string; job_title: string; job_url: string | null; status: string; notes: string | null; source: string | null; date_found: string | null; location?: string | null; salary_range?: string | null; remote_type?: string | null; created_at?: string };
+
+/** Every job JobPilot tracks (any status), with its company name: what duplicates are checked against. */
+export async function snapshot(): Promise<{ records: Existing[]; companies: { id: string; name: string }[] }> {
+  const u = `user_id=eq.${JOBPILOT_USER}`;
+  const [apps, companies] = await Promise.all([
+    all<AppRow>(`applications?select=id,company_id,job_title,job_url,status,notes,source,date_found&${u}&order=id`),
+    all<{ id: string; name: string }>(`companies?select=id,name&${u}&order=id`),
+  ]);
+  const name = new Map(companies.map(c => [c.id, c.name]));
+  return { companies, records: apps.map(a => ({ id: a.id, company: name.get(a.company_id) ?? '', title: a.job_title, url: a.job_url, status: a.status, notes: a.notes, source: a.source, dateFound: a.date_found })) };
+}
+
+/** A JobPilot record's job description (for benchmark roles), or '' when it has none. */
+export async function jobDescription(id: string): Promise<{ title: string; text: string } | null> {
+  const rows = await request<{ job_title: string; job_description: string | null }[]>('GET', `applications?select=job_title,job_description&id=eq.${encodeURIComponent(id)}&user_id=eq.${JOBPILOT_USER}`);
+  return rows[0] ? { title: rows[0].job_title, text: rows[0].job_description || '' } : null;
+}
+
+export type NewLead = { company: string; job_title: string; job_url: string; location: string | null; remote_type: string | null; salary_range: string | null; date_found: string; notes: string; source: string };
+
+/**
+ * Create one Saved record, under `companyId` (an existing company the caller matched by name) or a
+ * new company. Never touches an existing record.
+ */
+export async function createLead(l: NewLead, existingCompanyId?: string): Promise<AppRow> {
+  const companyId = existingCompanyId ?? (await request<{ id: string }[]>('POST', 'companies', { user_id: JOBPILOT_USER, name: l.company, notes: `Created by ${l.source} (Agent Hub)` }, { Prefer: 'return=representation' }))[0].id;
+  const [row] = await request<AppRow[]>('POST', 'applications', {
+    user_id: JOBPILOT_USER, company_id: companyId, job_title: l.job_title, job_url: l.job_url, location: l.location,
+    remote_type: l.remote_type, salary_range: l.salary_range, source: l.source, date_found: l.date_found, status: 'Saved', notes: l.notes,
+  }, { Prefer: 'return=representation' });
+  // JobPilot logs an "Application Created" timeline event for every new record; best effort, as it does.
+  await request('POST', 'timeline_entries', {
+    user_id: JOBPILOT_USER, application_id: row.id, kind: 'event', body: 'Status "Saved"', event_type: 'application_created',
+    title: `Application Created: ${row.job_title}`, description: 'Status "Saved"', event_date: new Date().toISOString().slice(0, 10),
+    source: 'application', related_company_id: companyId, occurred_at: new Date().toISOString(),
+  }).catch(() => { /* the record exists; a missing timeline line is not worth failing over */ });
+  return row;
+}
+
+/** Read records back after writing, to prove they are there. */
+export async function readBack(ids: string[]): Promise<AppRow[]> {
+  if (!ids.length) return [];
+  return request<AppRow[]>('GET', `applications?select=id,job_title,job_url,status,source,date_found,location,salary_range,remote_type,notes&user_id=eq.${JOBPILOT_USER}&id=in.(${ids.map(encodeURIComponent).join(',')})`);
+}

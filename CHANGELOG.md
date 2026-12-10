@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 — 2026-12-10
+- **Routines**: a roster assignment can have a repeatable job with a standing brief (`<store>/routines/<id>/brief.md`, loaded fresh into every run), a run ledger, reports, and a daily schedule. First kind: `jobpilot-leads` (Nura, the JobPilot job search analyst).
+- Routine runs are research runs: web search and page reading, file reading, no writes. Codex gets `--search` and a read-only sandbox (whatever `.env.local` says); Claude gets only WebSearch/WebFetch/Read/Glob/Grep; Gemini only its web and read tools. Antigravity is refused (its CLI has no read-only mode that can read files).
+- The agent only proposes leads (a JSON block after its report). Agent Hub saves them to JobPilot create-only (GET and POST only; never PATCH/DELETE) as “Saved” records with every brief field in the notes, re-checks duplicates first (requisition ID, then URL, then title), holds LinkedIn/job-board links and unverified leads, reads the records back, and appends the JobPilot links to the report.
+- Search window: first successful run looks back 14 days (America/New_York); later runs start 24 h before the last successful search. A failed run (CLI error, no usable lead list, JobPilot unreachable) never moves that date; leads held because JobPilot couldn't be reached are retried next run.
+- Fallback CLIs: a scheduled run that fails because its CLI is out of tokens (usage/rate limit) reruns on the next CLI in the routine's list (Codex → Claude → Gemini), in a session kept on the same assignment. Manual runs never switch by themselves.
+- Daily schedule: `scripts/install-routine.sh <id> <hour> <minute>` installs a launchd job that runs `scripts/routine-tick.sh` (starts Agent Hub if it isn't running, then starts the run).
+- Roster Book: an assignment with a routine shows its schedule, next run and last counts, a **Report** button (latest report) and **Run now** (pick the CLI and model for that run only). Retrying a failed routine run reruns the routine, never the raw prompt.
 ## 0.7.0 — 2026-12-10
 - Model picker for Claude Code, Codex and Gemini when assigning, messaging, summoning, deploying from the Guild Hall, and the new **Retry** of a failed run — in the Roster Book and in the world. Order: this run's choice → the agent's default for that CLI → Agent Hub's default → the CLI's own. A run's choice never changes a default or any CLI's own settings.
 - Agents have default models per CLI (Roster Book → Edit). Agent Hub defaults: `AGENT_HUB_CLAUDE_MODEL`, `AGENT_HUB_GEMINI_MODEL` (and the existing `AGENT_HUB_CODEX_MODEL`).
