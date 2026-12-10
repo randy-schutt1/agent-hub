@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Travel from './Travel';
+import RosterBook from './RosterBook';
 
 type Engine = {
   places(): Place[]; towns(): { id: string; name: string }[]; agents(): AgentRow[];
   warpTo(id: string): void; warpToAgent(id: string): void; flyTo(id: string): void;
-  toggleBike(): void; openMap(): void; openInbox(): void; destroy(): void;
+  toggleBike(): void; openMap(): void; openInbox(): void; refresh(): void; destroy(): void;
 };
 export type Place = { id: string; name: string; town: string; district?: string; agents: number; needs: number };
 export type AgentRow = { id: string; name: string; role: string; title: string; state: string; place?: string; town?: string };
@@ -22,8 +23,12 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
   const eng = useRef<Engine | null>(null);
   type Snap = { places: Place[]; towns: { id: string; name: string }[]; agents: AgentRow[] };
   const [travel, setTravel] = useState<Snap | null>(null);
-  const travelRef = useRef(false);
-  useEffect(() => { travelRef.current = !!travel; }, [travel]);
+  const [roster, setRoster] = useState<{ focus: string | null } | null>(null);
+  const travelRef = useRef(false); // true while a React overlay owns the keyboard
+  useEffect(() => { travelRef.current = !!travel || !!roster; }, [travel, roster]);
+  const openRoster = (focus?: string | null) => { travelRef.current = true; setRoster({ focus: focus ?? null }); };
+  const rosterRef = useRef(openRoster);
+  useEffect(() => { rosterRef.current = openRoster; });
   const openTravel = () => { const e = eng.current; if (e) { travelRef.current = true; setTravel({ places: e.places(), towns: e.towns(), agents: e.agents() }); } };
   const openRef = useRef(openTravel);
   useEffect(() => { openRef.current = openTravel; });
@@ -36,6 +41,7 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
         fonts,
         isBlocked: () => travelRef.current,
         onTravel: () => openRef.current(),
+        onRoster: (id?: string) => rosterRef.current(id),
         api: {
           getAgents: () => fetch('/api/agents', { cache: 'no-store' }).then(r => r.json()),
           send: (agentId: string, text: string) => post('/api/message', { agentId, text }),
@@ -52,13 +58,14 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
       <div id="hudL"><div className="chip" id="where">Agent Valley</div></div>
       <div id="hudR">
         <button className="chip" onClick={openTravel}>✈ Travel (T)</button>
+        <button className="chip" onClick={() => openRoster()}>👥 Roster (R)</button>
         <button className="chip" id="bikeBtn" onClick={() => eng.current?.toggleBike()}>🚲 Bike (B)</button>
         <button className="chip" onClick={() => eng.current?.openMap()}>🗺 Map (M)</button>
         <button className="chip" id="bell" onClick={() => eng.current?.openInbox()}>🔔 0</button>
       </div>
       <div id="banner" />
       <div id="toast" />
-      <div id="hint">Arrows / WASD walk · Shift run · B bike · T travel · Space talk · M map</div>
+      <div id="hint">Arrows / WASD walk · Shift run · B bike · T travel · R roster · Space talk · M map</div>
       <div id="dlg"><div id="dName" /><div id="dText" /><input id="dIn" autoComplete="off" /><div id="dOpts" /><div id="dMore">▼</div></div>
       <div id="map"><div id="mapBox"><h2><span>THE REGION</span><span className="sub">click a town to fly there · Esc</span></h2><canvas id="mapCv" /></div></div>
       <div id="pad">
@@ -68,6 +75,15 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
         <button data-d="down" style={{ left: 44, top: 88 }}>▼</button>
       </div>
       <div id="ab"><button id="bA" style={{ right: 0, top: 0 }}>A</button><button id="bB" style={{ left: 0, bottom: 0 }}>B</button></div>
+      {roster && (
+        <RosterBook
+          focus={roster.focus}
+          onClose={() => setRoster(null)}
+          onGoAgent={id => { setRoster(null); eng.current?.warpToAgent(id); }}
+          onGoBuilding={id => { setRoster(null); eng.current?.warpTo(id); }}
+          onChanged={() => eng.current?.refresh()}
+        />
+      )}
       {travel && (
         <Travel
           places={travel.places} towns={travel.towns} agents={travel.agents}

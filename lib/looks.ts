@@ -1,0 +1,4 @@
+// Sprite palettes: [skin, hair, shirt, pants]. Freelancers pick one by hashing their session id;
+// roster agents keep the one they were given (or shuffled to) for good.
+export type Look = [string, string, string, string];
+export const LOOKS: Look[] = [['#e0ac69','#2b1d14','#4f8fd8','#2d3550'],['#c68642','#1a1a1a','#8e6fd8','#3a2f55'],['#f1c27d','#b5562a','#14a394','#24433f'],['#ffdbac','#8a8a8a','#d9803e','#4a3a2a'],['#8d5524','#2a160c','#e0517a','#3a2030'],['#ffe0bd','#e8c15a','#3fae6a','#2a3a2e'],['#d9a066','#5a3a8a','#c9a227','#3a3320'],['#a5683f','#1a1a1a','#e74c3c','#333344'],['#f5d0a9','#6b3e26','#5d6dbe','#2c2c44'],['#c68642','#3a2414','#2a9d8f','#264653'],['#ffdbac','#c0392b','#f4a261','#3d405b'],['#8d5524','#0f0f0f','#6c5ce7','#2d3436'],['#f1c27d','#4a3020','#00a8a8','#34495e']];

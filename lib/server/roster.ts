@@ -1,0 +1,152 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import { readJson, withJson } from './store';
+import { agentKey, type Provider } from '../attribution';
+import { LOOKS, type Look } from '../looks';
+import type { AgentInfo } from './sessions';
+import type { Run } from './runs';
+
+// The shared roster: named agents that keep their identity across projects. Each assignment is one
+// agent working in one building, with its own CLI session (provider + session id) and therefore its
+// own project context. Stored in <store>/roster.json through the same locked store as runs.
+
+export type Assignment = {
+  id: string; buildingId: string; provider: Provider; origin: 'assigned' | 'adopted';
+  /** set once the CLI session exists (immediately for adoption; after the summon run for assignment) */
+  sessionId?: string;
+  /** the summon run that is creating this assignment's session */
+  runId?: string;
+  createdAt: string; endedAt?: string;
+};
+export type RosterAgent = {
+  id: string; name: string; provider: Provider; persona: string; look: Look;
+  createdAt: string; retiredAt?: string; assignments: Assignment[];
+};
+export type Roster = { version: 1; agents: RosterAgent[] };
+
+export const PROVIDERS: Provider[] = ['claude', 'codex', 'gemini', 'antigravity'];
+const SPEC = {
+  name: 'roster',
+  empty: (): Roster => ({ version: 1, agents: [] }),
+  valid: (v: unknown): v is Roster => !!v && typeof v === 'object' && Array.isArray((v as Roster).agents),
+};
+export const readRoster = () => readJson(SPEC);
+export const withRoster = <T,>(fn: (r: Roster) => T | Promise<T>) => withJson(SPEC, fn);
+
+const active = (r: Roster) => r.agents.filter(a => !a.retiredAt);
+const live = (a: RosterAgent) => a.assignments.filter(s => !s.endedAt);
+export class RosterError extends Error { status = 400; constructor(msg: string, status = 400) { super(msg); this.status = status; } }
+
+/* ---------- pure logic (tested directly) ---------- */
+
+/** Bind assignments still waiting for a session to the session their summon run created. */
+export function bindAssignments(roster: Roster, runs: Run[], agents: AgentInfo[]): boolean {
+  let changed = false;
+  const taken = new Set(roster.agents.flatMap(a => live(a).filter(s => s.sessionId).map(s => agentKey(s.provider, s.sessionId!))));
+  for (const ag of active(roster)) for (const s of live(ag)) {
+    if (s.sessionId || !s.runId) continue;
+    const run = runs.find(r => r.id === s.runId);
+    if (!run) continue;
+    let sid = run.newSessionId;
+    // Codex doesn't report the new session id: take the oldest unclaimed Codex session that started
+    // in that folder after the run did.
+    if (!sid && s.provider === 'codex' && run.status !== 'running') {
+      sid = agents.filter(x => x.kind === 'codex' && x.cwd === run.cwd && Date.parse(x.updatedAt) >= Date.parse(run.startedAt) && !taken.has(x.id))
+        .sort((x, y) => Date.parse(x.updatedAt) - Date.parse(y.updatedAt))[0]?.sessionId;
+    }
+    if (sid && !taken.has(agentKey(s.provider, sid))) { s.sessionId = sid; taken.add(agentKey(s.provider, sid)); changed = true; }
+  }
+  return changed;
+}
+
+export type Decorated = AgentInfo & { rosterId?: string; assignmentId?: string; look?: Look };
+/** Give assigned sessions their roster name and look; keep freelancers from borrowing a roster name. */
+export function decorate(agents: AgentInfo[], roster: Roster): Decorated[] {
+  const byKey = new Map<string, { a: RosterAgent; s: Assignment }>();
+  for (const a of active(roster)) for (const s of live(a)) if (s.sessionId) byKey.set(agentKey(s.provider, s.sessionId), { a, s });
+  const names = new Set(active(roster).map(a => a.name.toLowerCase()));
+  return agents.map(x => {
+    const m = byKey.get(x.id);
+    if (m) {
+      // an assigned session's first prompt is its persona prompt — show what it last said instead
+      const title = x.title.startsWith(`You are ${m.a.name}, a named agent`) ? (x.last || `${m.a.name}’s assignment`) : x.title;
+      return { ...x, title, name: m.a.name, rosterId: m.a.id, assignmentId: m.s.id, look: m.a.look };
+    }
+    return names.has(x.name.toLowerCase()) ? { ...x, name: `${x.name} ${x.sessionId.slice(0, 3)}` } : x;
+  });
+}
+
+/** The first prompt of an assignment: who the agent is, where it is, and what to do. */
+export function personaPrompt(a: Pick<RosterAgent, 'name' | 'persona'>, buildingName: string, task?: string) {
+  return [
+    `You are ${a.name}, a named agent on my roster.${a.persona.trim() ? ` ${a.persona.trim()}` : ''}`,
+    `You are now assigned to the "${buildingName}" project — the folder you are running in.`,
+    task?.trim() || 'Introduce yourself in one sentence, say in one more what this project looks like to you, then wait for instructions.',
+  ].join('\n\n');
+}
+
+/* ---------- operations (each one locked read–modify–write) ---------- */
+const now = () => new Date().toISOString();
+const clean = (s: unknown, max: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const provider = (p: unknown): Provider => (PROVIDERS.includes(p as Provider) ? p : 'claude') as Provider;
+function find(r: Roster, id: string) { const a = active(r).find(x => x.id === id); if (!a) throw new RosterError('No such agent on the roster.', 404); return a; }
+function uniqueName(r: Roster, name: string, except?: string) {
+  if (!name) throw new RosterError('Give the agent a name.');
+  const dupe = active(r).find(a => a.id !== except && a.name.toLowerCase() === name.toLowerCase());
+  if (dupe) throw new RosterError(`There is already a ${dupe.name} on the roster.`, 409);
+}
+
+export const createAgent = (input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown }) => withRoster(r => {
+  const name = clean(input.name, 24); uniqueName(r, name);
+  const look = Array.isArray(input.look) && input.look.length === 4 ? input.look as Look : LOOKS[r.agents.length % LOOKS.length];
+  const a: RosterAgent = { id: randomUUID().slice(0, 8), name, provider: provider(input.provider), persona: clean(input.persona, 600), look, createdAt: now(), assignments: [] };
+  r.agents.push(a);
+  return a;
+});
+
+export const updateAgent = (id: string, input: { name?: unknown; provider?: unknown; persona?: unknown; look?: unknown }) => withRoster(r => {
+  const a = find(r, id);
+  if (input.name !== undefined) { const n = clean(input.name, 24); uniqueName(r, n, id); a.name = n; }
+  if (input.provider !== undefined) a.provider = provider(input.provider);
+  if (input.persona !== undefined) a.persona = clean(input.persona, 600);
+  if (Array.isArray(input.look) && input.look.length === 4) a.look = input.look as Look;
+  return a;
+});
+
+/** Retire: the agent leaves the roster; its sessions keep running and show up as freelancers again. */
+export const retireAgent = (id: string) => withRoster(r => {
+  const a = find(r, id); a.retiredAt = now(); for (const s of live(a)) s.endedAt = a.retiredAt;
+  return a;
+});
+
+/** Reserve an assignment before its summon run starts (so two clicks can't double-assign). */
+export const reserveAssignment = (agentId: string, buildingId: string, prov?: Provider) => withRoster(r => {
+  const a = find(r, agentId);
+  if (live(a).some(s => s.buildingId === buildingId)) throw new RosterError(`${a.name} already works there — message that assignment instead.`, 409);
+  const s: Assignment = { id: randomUUID().slice(0, 8), buildingId, provider: prov ?? a.provider, origin: 'assigned', createdAt: now() };
+  a.assignments.push(s);
+  return { agent: { ...a }, assignment: { ...s } };
+});
+export const attachRun = (agentId: string, assignmentId: string, runId: string, sessionId?: string) => withRoster(r => {
+  const s = find(r, agentId).assignments.find(x => x.id === assignmentId); if (s) { s.runId = runId; if (sessionId) s.sessionId = sessionId; }
+});
+export const dropAssignment = (agentId: string, assignmentId: string) => withRoster(r => {
+  const a = find(r, agentId); a.assignments = a.assignments.filter(x => x.id !== assignmentId);
+});
+/** End an assignment: the session keeps its history and shows up as a freelancer again. */
+export const endAssignment = (agentId: string, assignmentId: string) => withRoster(r => {
+  const s = find(r, agentId).assignments.find(x => x.id === assignmentId && !x.endedAt);
+  if (!s) throw new RosterError('That assignment has already ended.', 404);
+  s.endedAt = now();
+});
+
+/** Adopt a discovered session: it becomes one of this agent's assignments, in the session's building. */
+export const adoptSession = (agentId: string, session: AgentInfo) => withRoster(r => {
+  const a = find(r, agentId);
+  const owner = active(r).find(x => live(x).some(s => s.sessionId && agentKey(s.provider, s.sessionId) === session.id));
+  if (owner) throw new RosterError(`That session already belongs to ${owner.name}.`, 409);
+  if (live(a).some(s => s.buildingId === session.buildingId)) throw new RosterError(`${a.name} already works in that project — one assignment per project.`, 409);
+  const s: Assignment = { id: randomUUID().slice(0, 8), buildingId: session.buildingId, provider: session.kind, origin: 'adopted', sessionId: session.sessionId, createdAt: now() };
+  a.assignments.push(s);
+  return { agent: { ...a }, assignment: s };
+});

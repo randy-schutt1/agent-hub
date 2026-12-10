@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Hub — roster mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#1e4a2a;font-family:VT323,monospace;color:#404050;overflow:hidden}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.px{font-family:Silkscreen,monospace}
+#switch{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:50;display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(20,20,20,.9)}
+#switch button{color:#bbb;padding:8px 16px;border-radius:999px;font-family:Silkscreen;font-size:12px}
+#switch button.on{background:#fff;color:#111}
+.view{position:fixed;inset:0;display:none}
+.view.on{display:block}
+/* fake world backdrop */
+.world{position:absolute;inset:0;background:
+  repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 48px),
+  repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 2px,transparent 2px 48px),#86d26a;filter:brightness(.55)}
+.world:after{content:"";position:absolute;left:0;right:0;top:46%;height:96px;background:#e6cf94}
+/* GBA box */
+.gba{background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35)}
+/* pixel person (CSS) */
+.pp{width:36px;height:46px;position:relative;flex:none;image-rendering:pixelated}
+.pp i{position:absolute;display:block}
+.pp .h{left:6px;top:0;width:24px;height:14px;background:var(--hair);border-radius:6px 6px 0 0;box-shadow:0 0 0 2px #2a2a3a}
+.pp .f{left:8px;top:10px;width:20px;height:14px;background:var(--skin);box-shadow:0 0 0 2px #2a2a3a}
+.pp .f:before,.pp .f:after{content:"";position:absolute;top:5px;width:3px;height:4px;background:#26263a}
+.pp .f:before{left:4px}.pp .f:after{right:4px}
+.pp .b{left:6px;top:24px;width:24px;height:14px;background:var(--shirt);box-shadow:0 0 0 2px #2a2a3a}
+.pp .l{left:10px;top:38px;width:16px;height:8px;background:var(--pants);box-shadow:0 0 0 2px #2a2a3a}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #2a2a3a;vertical-align:middle}
+.working{background:#46e094}.waiting{background:#ffd23f}.idle{background:#a0a8b0}.error{background:#e04848}
+.cli{font-family:Silkscreen;font-size:10px;border:2px solid #2a2a3a;border-radius:4px;padding:0 5px;background:#fff;white-space:nowrap}
+.btn{font-family:Silkscreen;font-size:11px;background:#ffd23f;border:3px solid #2a2a3a;border-radius:6px;padding:3px 10px;box-shadow:0 3px 0 #2a2a3a}
+.btn.o{background:#fff}
+
+/* ===== A: Roster Book ===== */
+#A .book{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(980px,94vw);height:min(600px,84vh);display:flex}
+#A .side{width:270px;border-right:3px dashed #c8c8c0;padding:12px;overflow:auto}
+#A .side h2,#A .main h2{font-family:Silkscreen;font-size:14px;color:#3d6ab0;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+#A .ag{display:flex;gap:10px;align-items:center;padding:6px;border-radius:6px;cursor:pointer;font-size:22px}
+#A .ag.sel{background:#dfe8f8}
+#A .ag small{display:block;font-size:17px;color:#888}
+#A .main{flex:1;padding:14px 18px;overflow:auto}
+#A .hero{display:flex;gap:16px;align-items:center;margin-bottom:10px}
+#A .hero .pp{transform:scale(1.6);transform-origin:left top;margin:0 26px 26px 0}
+#A .hero b{font-family:Silkscreen;font-size:18px;color:#2a2a3a}
+#A .hero p{font-size:21px}
+#A table{width:100%;border-collapse:collapse;font-size:21px;margin:6px 0 12px}
+#A th{font-family:Silkscreen;font-size:10px;text-align:left;color:#888;padding:4px}
+#A td{padding:5px 4px;border-top:2px solid #e6e6de}
+#A td button{font-family:Silkscreen;font-size:10px;text-decoration:underline;color:#3d6ab0}
+#A .row{display:flex;gap:8px;flex-wrap:wrap}
+#A .free{margin-top:14px;border-top:3px dashed #c8c8c0;padding-top:10px;font-size:20px}
+
+/* ===== B: Guild Hall ===== */
+#B{background:#14141e}
+#B .room{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(900px,94vw);height:min(520px,74vh);background:
+  repeating-linear-gradient(0deg,#d8c2a0 0 22px,#c8b088 22px 24px);border:6px solid #30304a;border-radius:4px;overflow:hidden}
+#B .wall{position:absolute;left:0;right:0;top:0;height:120px;background:repeating-linear-gradient(90deg,#e8dcc8 0 18px,#ddd0b8 18px 20px);border-bottom:8px solid #8a6e4c}
+#B .board{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:430px;height:96px;background:#c8a070;border:4px solid #6e4a2c;padding:6px 10px;font-family:Silkscreen;font-size:10px;color:#3b2a1a;display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 12px;cursor:pointer}
+#B .board div{background:#fff8e6;border:2px solid #6e4a2c;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#B .banner{position:absolute;left:18px;top:30px;font-family:Silkscreen;color:#6e4a2c;font-size:13px}
+#B .npc{position:absolute;display:flex;flex-direction:column;align-items:center;cursor:pointer}
+#B .npc .tag{font-family:Silkscreen;font-size:10px;background:#2a2a3a;color:#fff;padding:1px 5px;margin-bottom:4px}
+#B .npc .bub{font-family:Silkscreen;font-size:11px;background:#ffd23f;border:2px solid #2a2a3a;padding:0 5px;margin-bottom:3px}
+#B .npc:hover .pp{transform:translateY(-3px)}
+#B .door{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:60px;height:14px;background:#c84040}
+#B .dlg{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:min(760px,92vw);padding:12px 18px;font-size:26px;display:none}
+#B .dlg.on{display:block}
+#B .dlg .nm{font-family:Silkscreen;font-size:12px;color:#3d6ab0}
+#B .dlg .opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;font-size:22px}
+#B .dlg .opts span:first-child:before{content:"▶ "}
+#B .hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-family:Silkscreen;font-size:11px;color:#fff;background:rgba(0,0,0,.5);padding:4px 10px;border-radius:6px}
+
+/* ===== C: Party menu ===== */
+#C .party{position:absolute;inset:4vh 4vw 70px;display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
+#C .lead{padding:14px;display:flex;flex-direction:column;gap:10px}
+#C .slots{display:grid;grid-template-rows:repeat(5,1fr);gap:10px}
+#C .card{display:flex;gap:12px;align-items:center;padding:8px 12px;cursor:pointer;background:#f8f8f0;border:4px solid #4a5a78;border-radius:10px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a}
+#C .card.sel{border-color:#e04848;background:#fff4e0}
+#C .card b{font-family:Silkscreen;font-size:13px;color:#2a2a3a}
+#C .card small{display:block;font-size:18px;color:#888}
+#C .meter{display:flex;gap:3px;margin-top:4px}
+#C .meter i{width:16px;height:8px;border:2px solid #2a2a3a;border-radius:2px;background:#e6e6de}
+#C .lead .top{display:flex;gap:16px;align-items:center}
+#C .lead .top .pp{transform:scale(2);transform-origin:left top;margin:0 40px 48px 0}
+#C .lead h3{font-family:Silkscreen;font-size:18px;color:#2a2a3a}
+#C .lead .persona{font-size:22px;border:2px dashed #c8c8c0;border-radius:6px;padding:6px 10px}
+#C .as{display:flex;flex-direction:column;gap:6px;font-size:21px}
+#C .as div{display:flex;gap:8px;align-items:center;border:2px solid #e6e6de;border-radius:6px;padding:4px 8px}
+#C .as div span.g{flex:1}
+#C .menu{position:absolute;right:4vw;bottom:76px;padding:10px 18px;font-size:24px;display:flex;flex-direction:column;gap:2px}
+#C .menu span:first-child:before{content:"▶ "}
+#C .menu span:not(:first-child){padding-left:22px}
+.note{position:fixed;top:10px;left:10px;z-index:40;font-family:Silkscreen;font-size:11px;background:#fff;border:3px solid #222;border-radius:6px;padding:4px 10px;box-shadow:0 3px 0 #222;max-width:44vw}
+</style>
+</head>
+<body>
+<div id="switch">
+  <button data-v="A" class="on">A · Roster Book</button>
+  <button data-v="B">B · Guild Hall</button>
+  <button data-v="C">C · Party</button>
+</div>
+
+<!-- A -->
+<section class="view on" id="A">
+  <div class="world"></div>
+  <div class="note">A · press R anywhere: a book over the world. Fast to scan and edit.</div>
+  <div class="book gba">
+    <div class="side">
+      <h2>ROSTER <button class="btn" onclick="alert('New agent: name, look, default CLI, persona')">+ New</button></h2>
+      <div id="aList"></div>
+      <div class="free"><b class="px" style="font-size:11px;color:#888">FREELANCERS</b><br>Lina · Claude Code · Agent Hub <button class="btn o" style="margin-left:6px">Adopt</button><br>Malik · Claude Code · Quran Translation <button class="btn o" style="margin-left:6px">Adopt</button></div>
+    </div>
+    <div class="main" id="aMain"></div>
+  </div>
+</section>
+
+<!-- B -->
+<section class="view" id="B">
+  <div class="note">B · a Guild Hall in Taqwa's plaza. Walk in, talk to an agent to assign or check on them.</div>
+  <div class="room">
+    <div class="wall"><div class="banner">⚜ GUILD HALL</div>
+      <div class="board" id="bBoard" title="Assignment board"></div></div>
+    <div id="bNpcs"></div>
+    <div class="door"></div>
+    <div class="hint">click an agent · click the board</div>
+    <div class="dlg gba" id="bDlg"><div class="nm" id="bNm"></div><div id="bTx"></div><div class="opts" id="bOp"></div></div>
+  </div>
+</section>
+
+<!-- C -->
+<section class="view" id="C">
+  <div class="world"></div>
+  <div class="note">C · a party screen: up to 6 named agents, each card shows how many projects they're on.</div>
+  <div class="party">
+    <div class="lead gba" id="cLead"></div>
+    <div class="slots" id="cSlots"></div>
+  </div>
+  <div class="menu gba"><span>Assign to a building</span><span>Message an assignment</span><span>Travel there</span><span>Edit persona</span><span>Retire</span></div>
+</section>
+
+<script>
+const R=[
+ {name:'Quinn',cli:'Claude Code',persona:'Careful engineer. Tests first, small PRs, explains trade-offs.',look:['#e0ac69','#2b1d14','#4f8fd8','#2d3550'],
+  as:[['Quran Class Mastery','Taqwa','Claude Code','working','Fixing sync on reconnect','2m'],['Hifdh Platform','Taqwa','Claude Code','waiting','Migrate or start fresh?','14m'],['Arabic Learning','Taqwa','Codex','idle','Shipped Unit 2 audio','3h']]},
+ {name:'Cleo',cli:'Claude Code',persona:'BrightWave voice. Buyer angle, no hype, one CTA.',look:['#f1c27d','#b5562a','#14a394','#24433f'],
+  as:[['BrightWave HQ','Amanah','Claude Code','waiting','7 Threads posts ready','5m'],['Content Forge','Amanah','Gemini','working','Re-angling the hook bank','1m']]},
+ {name:'Walt',cli:'Codex',persona:'Pipeline operator. Numbers, lists, follow-ups.',look:['#ffdbac','#8a8a8a','#d9803e','#4a3a2a'],
+  as:[['WDW Acquisition','Amanah','Codex','working','Qualifying lead #15','now']]},
+ {name:'Iris',cli:'Antigravity',persona:'Study coach. Drills, spaced recall, honest scores.',look:['#c68642','#1a1a1a','#8e6fd8','#3a2f55'],
+  as:[['ISO NE Interview Prep','Ilm','Antigravity','idle','Mock #3 ready','1d'],['99 Names','Taqwa','Claude Code','idle','Ladder tuned','2d']]},
+ {name:'Zaid',cli:'Claude Code',persona:'Health-app builder. Privacy first.',look:['#8d5524','#2a160c','#3fae6a','#2a3a2e'],as:[]}
+];
+const pp=l=>`<div class="pp" style="--skin:${l[0]};--hair:${l[1]};--shirt:${l[2]};--pants:${l[3]}"><i class="h"></i><i class="f"></i><i class="b"></i><i class="l"></i></div>`;
+const worst=a=>a.as.some(x=>x[3]==='waiting')?'waiting':a.as.some(x=>x[3]==='working')?'working':'idle';
+document.querySelectorAll('#switch button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#switch button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v))});
+
+/* A */
+let aSel=0;
+function aRender(){
+  aList.innerHTML=R.map((a,i)=>`<div class="ag ${i===aSel?'sel':''}" onclick="aSel=${i};aRender()">${pp(a.look)}<div>${a.name} <span class="dot ${worst(a)}"></span><small>${a.as.length} project${a.as.length===1?'':'s'} · ${a.cli}</small></div></div>`).join('');
+  const a=R[aSel];
+  aMain.innerHTML=`<div class="hero">${pp(a.look)}<div><b>${a.name.toUpperCase()}</b><p>${a.persona}</p><p><span class="cli">default: ${a.cli}</span></p></div></div>
+   <h2>ASSIGNMENTS <span class="row"><button class="btn" onclick="alert('Pick a building (Travel-style search), pick CLI → starts a session there with ${a.name}\\'s persona')">+ Assign</button></span></h2>
+   ${a.as.length?`<table><tr><th>PROJECT</th><th>TOWN</th><th>CLI</th><th>STATUS</th><th></th></tr>${a.as.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td><span class="cli">${x[2]}</span></td><td><span class="dot ${x[3]}"></span> ${x[4]} <small style="color:#999">${x[5]}</small></td><td><button>Message</button> <button>Go</button></td></tr>`).join('')}</table>`:'<p style="font-size:21px;margin:8px 0">No assignments yet.</p>'}
+   <div class="row"><button class="btn o">Edit persona</button><button class="btn o">Change look</button><button class="btn o">Retire</button></div>`;
+}
+aRender();
+
+/* B */
+const spots=[[120,230],[300,300],[480,240],[650,310],[780,230]];
+bNpcs.innerHTML=R.map((a,i)=>`<div class="npc" style="left:${spots[i][0]}px;top:${spots[i][1]}px" onclick="bTalk(${i})">${worst(a)==='waiting'?'<div class="bub">!</div>':''}<div class="tag">${a.name}</div>${pp(a.look)}</div>`).join('');
+bBoard.innerHTML=R.flatMap(a=>a.as.map(x=>`<div>${a.name} → ${x[0]}</div>`)).slice(0,12).join('');
+bBoard.onclick=()=>bSay('Assignment board',R.map(a=>`${a.name}: ${a.as.length?a.as.map(x=>x[0]).join(', '):'free'}`).join(' · '),['Travel to one…','Close']);
+function bSay(n,t,o){bDlg.classList.add('on');bNm.textContent=n;bTx.textContent=t;bOp.innerHTML=o.map(x=>`<span>${x}</span>`).join('')}
+function bTalk(i){const a=R[i];bSay(`${a.name} · ${a.cli}`,a.as.length?`I'm on ${a.as.length} project${a.as.length>1?'s':''}: ${a.as.map(x=>`${x[0]} (${x[4]})`).join('; ')}.`:`I'm free. Where should I work?`,['Assign me somewhere','Check an assignment','Edit my persona','Bye'])}
+
+/* C */
+let cSel=0;
+function cRender(){
+  cSlots.innerHTML=R.map((a,i)=>`<div class="card ${i===cSel?'sel':''}" onclick="cSel=${i};cRender()">${pp(a.look)}<div style="flex:1"><b>${a.name}</b> <span class="dot ${worst(a)}"></span><small>${a.cli}</small><div class="meter">${Array.from({length:5},(_,k)=>`<i style="${k<a.as.length?'background:#46e094':''}"></i>`).join('')}</div></div></div>`).join('');
+  const a=R[cSel];
+  cLead.innerHTML=`<div class="top">${pp(a.look)}<div><h3>${a.name.toUpperCase()}</h3><span class="cli">${a.cli}</span></div></div>
+   <div class="persona">“${a.persona}”</div>
+   <b class="px" style="font-size:11px;color:#888">ON ${a.as.length} PROJECT${a.as.length===1?'':'S'}</b>
+   <div class="as">${a.as.map(x=>`<div><span class="dot ${x[3]}"></span><span class="g">${x[0]} <small style="color:#999">· ${x[1]}</small></span><span class="cli">${x[2]}</span></div>`).join('')||'<div>Free — assign me somewhere.</div>'}</div>`;
+}
+cRender();
+</script>
+</body>
+</html>

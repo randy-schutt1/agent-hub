@@ -1,6 +1,7 @@
 // @ts-nocheck — ported from the playable mockup (agent-valley.html). Plain canvas engine; React owns the shell.
 import { TOWNS as TOWN_DEFS, EDGES, buildingId, slug } from '@/lib/towns';
 import { activeMessageFor, pendingSummons, runTarget } from '@/lib/attribution';
+import { LOOKS } from '@/lib/looks';
 
 export function startGame(opts) {
 const FP = opts.fonts.pixel, FT = opts.fonts.text;
@@ -116,10 +117,11 @@ Object.values(MAPS).filter(m=>m.kind==='route').forEach(buildRoute);
 
 
 /* ================= agents (live from /api/agents) ================= */
-const LOOKS=[['#e0ac69','#2b1d14','#4f8fd8','#2d3550'],['#c68642','#1a1a1a','#8e6fd8','#3a2f55'],['#f1c27d','#b5562a','#14a394','#24433f'],['#ffdbac','#8a8a8a','#d9803e','#4a3a2a'],['#8d5524','#2a160c','#e0517a','#3a2030'],['#ffe0bd','#e8c15a','#3fae6a','#2a3a2e'],['#d9a066','#5a3a8a','#c9a227','#3a3320'],['#a5683f','#1a1a1a','#e74c3c','#333344'],['#f5d0a9','#6b3e26','#5d6dbe','#2c2c44'],['#c68642','#3a2414','#2a9d8f','#264653'],['#ffdbac','#c0392b','#f4a261','#3d405b'],['#8d5524','#0f0f0f','#6c5ce7','#2d3436'],['#f1c27d','#4a3020','#00a8a8','#34495e']];
 let AG=[];let RUNS=[];let firstSync=true;const MAX_DESKS=6;
 const SLOTS=[[2,4],[5,4],[8,4],[2,7],[5,7],[8,7]];
-function applyAgents(list,runs){
+let ROSTER=new Map(); // roster agent id → name
+function applyAgents(list,runs,roster){
+  ROSTER=new Map((roster||[]).map(r=>[r.id,r.name]));
   const prev=new Map(AG.map(a=>[a.id,a]));
   const byB={};
   list.forEach(s=>{(byB[s.buildingId]=byB[s.buildingId]||[]).push(s)});
@@ -128,8 +130,9 @@ function applyAgents(list,runs){
     const xs=byB[bid].slice(0,MAX_DESKS);const used=new Set();
     xs.forEach(s=>{const p=prev.get(s.id);if(p&&p.loc===bid&&p.slot!=null&&!used.has(p.slot)){used.add(p.slot)}});
     xs.forEach(s=>{
-      const p=prev.get(s.id);const L=LOOKS[strHash(s.id)%LOOKS.length];
-      const a=p||{id:s.id,skin:L[0],hair:L[1],shirt:L[2],pants:L[3],moving:false,dir:'down',wt:Math.random()*300,step:0,prog:0};
+      const p=prev.get(s.id);const L=s.look||LOOKS[strHash(s.id)%LOOKS.length]; // roster agents keep their own look
+      const a=p||{id:s.id,moving:false,dir:'down',wt:Math.random()*300,step:0,prog:0};
+      Object.assign(a,{skin:L[0],hair:L[1],shirt:L[2],pants:L[3],rosterId:s.rosterId||null});
       Object.assign(a,{name:s.name,role:s.role,kind:s.kind,loc:bid,state:s.state,ask:s.ask,title:s.title,last:s.last,lastTool:s.lastTool,cwd:s.cwd,ageSec:s.ageSec,canMessage:s.canMessage!==false,overflow:byB[bid].length-MAX_DESKS});
       if(!(p&&p.loc===bid&&p.slot!=null)){let k=0;while(used.has(k))k++;a.slot=k;used.add(k);a.x=null}
       const [sx,sy]=SLOTS[a.slot];a.sx=sx;a.sy=sy-1;
@@ -146,12 +149,13 @@ function applyAgents(list,runs){
   if(scene!=='world'&&cur){IG=interior(cur)}
   refreshHud();
 }
-async function sync(){try{const d=await api.getAgents();applyAgents(d.agents||[],d.runs||[])}catch(e){/* server busy: try next tick */}}
+async function sync(){try{const d=await api.getAgents();applyAgents(d.agents||[],d.runs||[],d.roster||[])}catch(e){/* server busy: try next tick */}}
 const needy=()=>AG.filter(a=>a.state==='waiting'||a.state==='error');
 const locById=id=>ALL_LOCS.find(l=>l.id===id);
 const townOf=a=>MAPS[locById(a.loc).town];
 const runFor=a=>activeMessageFor(RUNS,a.id); // only runs sent to this exact provider+session
 const pendingAt=bid=>pendingSummons(RUNS,bid,new Set(AG.map(a=>a.id))); // summons not yet on an avatar
+const arrivingLabel=xs=>xs.length===1&&xs[0].rosterAgentId&&ROSTER.get(xs[0].rosterAgentId)?`${ROSTER.get(xs[0].rosterAgentId).toUpperCase()} ARRIVING`:`SUMMONING ${xs.length}`;
 
 /* ================= interiors ================= */
 const IW=13,IH=10;
@@ -336,7 +340,7 @@ function drawInteriorObj(x,y,px,py,t,l){
     R(px+14,py+4,4,1,'#4a4a5a');box(px+4,py+5,7,3,'#e8e8f0');box(px+23,py+4,4,4,'#fff');R(px+24,py+5,2,2,'#8a5a30');
   }
   if(t==='P'){box(px+4,py+9,8,6,'#c06a34');R(px+4,py+9,8,2,'#e08a4a');box(px+2,py+1,12,8,'#2f8a3e');R(px+4,py,8,3,'#48b058');R(px+5,py+3,2,2,'#86d474')}
-  if(t==='C'){box(px+2,py+1,12,14,'#4b3b78');R(px+3,py+2,10,7,T%40<20?'#c0a0ff':'#9a6bff');R(px+4,py+3,3,1,'#fff');c.fillStyle='#fff';c.font='7px '+FP;c.fillText('+',px+5,py+9);R(px+3,py+11,10,2,'#2c2348');const n=pendingAt(l.id).length;if(n){emote(px,py-2,'…','#fff','#4b3b78');label(px+8,py-25,`SUMMONING ${n}`,'#4b3b78','#fff')}}
+  if(t==='C'){box(px+2,py+1,12,14,'#4b3b78');R(px+3,py+2,10,7,T%40<20?'#c0a0ff':'#9a6bff');R(px+4,py+3,3,1,'#fff');c.fillStyle='#fff';c.font='7px '+FP;c.fillText('+',px+5,py+9);R(px+3,py+11,10,2,'#2c2348');const pend=pendingAt(l.id);if(pend.length){emote(px,py-2,'…','#fff','#4b3b78');label(px+8,py-25,arrivingLabel(pend),'#4b3b78','#fff')}}
   if(t==='O'){box(px-6,py-14,28,22,'#c8a070');R(px-5,py-13,26,1,'#e0bc8a');AG.forEach((a,i)=>{const col={working:'#3caa5a',waiting:'#f0c040',error:'#e04848',idle:'#a0a8b0',paused:'#707880'}[a.state];box(px-3+(i%6)*4,py-11+Math.floor(i/6)*6,2,3,col)})}
   if(t==='Q'&&IG[y][x-1]!=='Q'&&IG[y-1][x]!=='Q'){box(px,py,32,30,'#9a6a44');R(px+2,py+2,28,26,'#fff');R(px+2,py+11,28,17,'#5d8de0');R(px+2,py+11,28,2,'#86aaf0');box(px+6,py+3,10,6,'#f4f4f4')}
 }
@@ -380,6 +384,7 @@ on(window,'keydown',e=>{
   if(['Space','Enter','KeyZ'].includes(e.code)){e.preventDefault();interact()}
   if(e.code==='KeyM')openMap();
   if(e.code==='KeyB')toggleBike();
+  if(e.code==='KeyR'){e.preventDefault();held.clear();opts.onRoster()}
   if(e.code==='KeyT'||e.key==='/'){e.preventDefault();held.clear();opts.onTravel()}
 });
 on(window,'keyup',e=>{if(KEYMAP[e.code])held.delete(KEYMAP[e.code]);if(e.key==='Shift')held.delete('run')});
@@ -475,6 +480,7 @@ function talkTo(a){
     a.canMessage===false?{label:'Reply in Antigravity',fn:()=>say(a.name,'This conversation lives in the Antigravity app — open it there to reply. Agents you summon here can be messaged from Agent Hub.')}:
     {label:a.state==='waiting'||a.state==='error'?'Answer':'Send a message',fn:()=>ask(a.name,a.state==='waiting'||a.state==='error'?a.ask:`What should I do next? (${a.role} will pick it up in the background)`,v=>tell(a,v))},
     {label:'Status?',fn:()=>say(a.name,`${a.title}. Last update ${ago(a.ageSec)}. Folder: ${a.cwd.replace(/^\/Users\/[^/]+/,'~')}`,[{label:'Last thing I said',fn:()=>say(a.name,a.last||'Nothing yet.',[{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},
+    ...(a.rosterId?[{label:'Open in roster',fn:()=>{closeDlg();opts.onRoster(a.rosterId)}}]:[]),
     {label:'Bye',fn:closeDlg}]);
 }
 async function tell(a,v){say(a.name,'…');
@@ -629,6 +635,7 @@ return {
   towns(){return TOWNS.map(t=>({id:t.id,name:t.name}))},
   agents(){return AG.map(a=>({id:a.id,name:a.name,role:a.role,title:a.title,state:a.state,place:locById(a.loc)?.name,town:townOf(a)?.town.short}))},
   warpTo(id){const l=locById(id);if(l)travel(l)},
+  refresh(){sync()},
   warpToAgent(id){const a=AG.find(a=>a.id===id);if(a)travel(locById(a.loc),a)},
   flyTo(townId){fly(townId)},
   toggleBike(){toggleBike()},

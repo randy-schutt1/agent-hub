@@ -5,101 +5,37 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { alive, readJson, storeDir, withJson } from './store';
 
 // A "run" is one message or summon handed to a CLI agent (Claude Code, Codex, Gemini, Antigravity)
 // in the background. Runs live in <store>/runs.json and each run's output in <store>/runs/<id>.out,
 // where <store> is AGENT_HUB_HOME or ~/.agent-hub. Every change to runs.json is one serialized
-// read–modify–write (withRuns), so starts, completions and spawn errors can't overwrite each other.
+// read–modify–write (lib/server/store.ts), so starts, completions and spawn errors can't overwrite each other.
 export type Run = {
   id: string; kind: 'message' | 'summon'; agent: 'claude' | 'codex' | 'gemini' | 'antigravity'; buildingId: string; cwd: string;
   sessionId?: string; text: string; startedAt: string; pid?: number;
   status: 'running' | 'done' | 'failed'; result?: string; newSessionId?: string;
   /** message runs only: the exact agent (provider + session) the message was sent to */
   agentId?: string;
+  /** summon runs that start a roster assignment */
+  rosterAgentId?: string; assignmentId?: string;
 };
 export type NewRun = Omit<Run, 'id' | 'startedAt' | 'status' | 'pid'>;
 
 const KEEP = 200;          // newest finished runs kept in runs.json (running runs are never trimmed)
 const START_GRACE = 15e3;  // a run with no pid after this long never started
-const LOCK_WAIT = 5e3, LOCK_STALE = 15e3;
 
-function paths() {
-  const DIR = process.env.AGENT_HUB_HOME || path.join(os.homedir(), '.agent-hub');
-  return { DIR, OUT: path.join(DIR, 'runs'), DB: path.join(DIR, 'runs.json'), LOCK: path.join(DIR, 'runs.lock') };
-}
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const alive = (pid?: number) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
+function paths() { const DIR = storeDir(); return { DIR, OUT: path.join(DIR, 'runs') }; }
 
-/* ---------- storage ---------- */
-async function load(db: string): Promise<Run[]> {
-  let raw: string;
-  try { raw = await fsp.readFile(db, 'utf8'); }
-  catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
-  try { const v = JSON.parse(raw); if (Array.isArray(v)) return v; } catch { /* fall through */ }
-  // unreadable: set it aside (never overwrite history silently) and start a fresh list
-  const aside = `${db}.corrupt-${Date.now()}`;
-  await fsp.rename(db, aside);
-  console.error(`[agent-hub] runs.json was unreadable; moved it to ${aside}`);
-  return [];
-}
-async function save(db: string, runs: Run[]) {
-  const cut = runs.length - KEEP;
-  const kept = runs.filter((r, i) => i >= cut || r.status === 'running');
-  const tmp = `${db}.${process.pid}.${randomUUID().slice(0, 6)}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(kept, null, 1));
-  await fsp.rename(tmp, db); // atomic: readers see the old or the new file, never half of one
-}
-
-// In-process queue. Kept on globalThis because Next bundles each route separately, so a module-level
-// variable would not be shared between /api/agents, /api/message and /api/summon in one server.
-type Chain = { __agentHubRunsChain?: Promise<void> };
-async function inProcess<T>(fn: () => Promise<T>): Promise<T> {
-  const g = globalThis as Chain;
-  const prev = g.__agentHubRunsChain ?? Promise.resolve();
-  let release!: () => void;
-  g.__agentHubRunsChain = prev.then(() => new Promise<void>(r => { release = r; }));
-  await prev;
-  try { return await fn(); } finally { release(); }
-}
-// Cross-process lock file, for a second server or a script touching the same store.
-async function lockStale(lock: string) {
-  try { const { pid, at } = JSON.parse(await fsp.readFile(lock, 'utf8')); return !alive(pid) || Date.now() - at > LOCK_STALE; }
-  catch { const st = await fsp.stat(lock).catch(() => null); return !st || Date.now() - st.mtimeMs > LOCK_STALE; }
-}
-async function fileLock<T>(lock: string, fn: () => Promise<T>): Promise<T> {
-  const deadline = Date.now() + LOCK_WAIT;
-  for (;;) {
-    try {
-      const h = await fsp.open(lock, 'wx');
-      await h.writeFile(JSON.stringify({ pid: process.pid, at: Date.now() })); await h.close();
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      if (await lockStale(lock)) { await fsp.rm(lock, { force: true }); continue; }
-      if (Date.now() > deadline) throw new Error('The run store is busy. Try again in a moment.');
-      await sleep(10 + Math.random() * 20);
-    }
-  }
-  try { return await fn(); } finally { await fsp.rm(lock, { force: true }); }
-}
-/** One serialized read–modify–write of runs.json. Saves only when fn changed something. */
-async function withRuns<T>(fn: (runs: Run[]) => T | Promise<T>): Promise<T> {
-  const { DIR, DB, LOCK } = paths();
-  await fsp.mkdir(DIR, { recursive: true });
-  return inProcess(() => fileLock(LOCK, async () => {
-    const runs = await load(DB);
-    const before = JSON.stringify(runs);
-    const out = await fn(runs);
-    if (JSON.stringify(runs) !== before) await save(DB, runs);
-    return out;
-  }));
-}
+const RUNS = {
+  name: 'runs', empty: (): Run[] => [], valid: (v: unknown): v is Run[] => Array.isArray(v),
+  beforeSave: (runs: Run[]) => { const cut = runs.length - KEEP; return runs.filter((r, i) => i >= cut || r.status === 'running'); },
+};
+const withRuns = <T,>(fn: (runs: Run[]) => T | Promise<T>) => withJson(RUNS, fn);
 const patchRun = (id: string, fn: (r: Run) => void) => withRuns(runs => { const r = runs.find(x => x.id === id); if (r) fn(r); });
 
 /** Read-only view of the store, for discovery; never blocks and never writes. */
-export async function readRunsSnapshot(): Promise<Run[]> {
-  try { const v = JSON.parse(await fsp.readFile(paths().DB, 'utf8')); return Array.isArray(v) ? v : []; } catch { return []; }
-}
+export const readRunsSnapshot = () => readJson(RUNS);
 
 /* ---------- output parsing ---------- */
 function parseOutput(r: Run, raw: string): Pick<Run, 'status' | 'result' | 'newSessionId'> {
