@@ -1,5 +1,6 @@
 // @ts-nocheck — ported from the playable mockup (agent-valley.html). Plain canvas engine; React owns the shell.
 import { TOWNS as TOWN_DEFS, EDGES, buildingId, slug } from '@/lib/towns';
+import { activeMessageFor, pendingSummons, runTarget } from '@/lib/attribution';
 
 export function startGame(opts) {
 const FP = opts.fonts.pixel, FT = opts.fonts.text;
@@ -129,7 +130,7 @@ function applyAgents(list,runs){
     xs.forEach(s=>{
       const p=prev.get(s.id);const L=LOOKS[strHash(s.id)%LOOKS.length];
       const a=p||{id:s.id,skin:L[0],hair:L[1],shirt:L[2],pants:L[3],moving:false,dir:'down',wt:Math.random()*300,step:0,prog:0};
-      Object.assign(a,{name:s.name,role:s.role,kind:s.kind,loc:bid,state:s.state,ask:s.ask,title:s.title,last:s.last,lastTool:s.lastTool,cwd:s.cwd,ageSec:s.ageSec,overflow:byB[bid].length-MAX_DESKS});
+      Object.assign(a,{name:s.name,role:s.role,kind:s.kind,loc:bid,state:s.state,ask:s.ask,title:s.title,last:s.last,lastTool:s.lastTool,cwd:s.cwd,ageSec:s.ageSec,canMessage:s.canMessage!==false,overflow:byB[bid].length-MAX_DESKS});
       if(!(p&&p.loc===bid&&p.slot!=null)){let k=0;while(used.has(k))k++;a.slot=k;used.add(k);a.x=null}
       const [sx,sy]=SLOTS[a.slot];a.sx=sx;a.sy=sy-1;
       if(a.x==null){a.x=a.sx;a.y=a.sy;a.px=a.x*TS;a.py=a.y*TS;a.moving=false}
@@ -139,7 +140,8 @@ function applyAgents(list,runs){
   }
   // finished runs → a toast with the reply
   const prevRuns=new Map(RUNS.map(r=>[r.id,r]));
-  runs.forEach(r=>{const o=prevRuns.get(r.id);if(!firstSync&&o&&o.status==='running'&&r.status!=='running'){const l=locById(r.buildingId);toast(`${r.status==='done'?'✅':'⚠️'} ${r.kind==='summon'?'New agent':'Reply'} at ${l?.name}: ${String(r.result||'').slice(0,90)}`,null,l)}});
+  runs.forEach(r=>{const o=prevRuns.get(r.id);if(!firstSync&&o&&o.status==='running'&&r.status!=='running'){const l=locById(r.buildingId);const who=next.find(a=>a.id===runTarget(r));
+    toast(`${r.status==='done'?'✅':'⚠️'} ${r.kind==='summon'?'New agent':`${who?who.name:'Reply'}`} at ${l?.name}: ${String(r.result||'').slice(0,90)}`,who||null,who?null:l)}});
   RUNS=runs;AG=next;firstSync=false;
   if(scene!=='world'&&cur){IG=interior(cur)}
   refreshHud();
@@ -148,7 +150,8 @@ async function sync(){try{const d=await api.getAgents();applyAgents(d.agents||[]
 const needy=()=>AG.filter(a=>a.state==='waiting'||a.state==='error');
 const locById=id=>ALL_LOCS.find(l=>l.id===id);
 const townOf=a=>MAPS[locById(a.loc).town];
-const runFor=a=>RUNS.filter(r=>r.status==='running'&&(r.buildingId===a.loc)).pop();
+const runFor=a=>activeMessageFor(RUNS,a.id); // only runs sent to this exact provider+session
+const pendingAt=bid=>pendingSummons(RUNS,bid,new Set(AG.map(a=>a.id))); // summons not yet on an avatar
 
 /* ================= interiors ================= */
 const IW=13,IH=10;
@@ -333,7 +336,7 @@ function drawInteriorObj(x,y,px,py,t,l){
     R(px+14,py+4,4,1,'#4a4a5a');box(px+4,py+5,7,3,'#e8e8f0');box(px+23,py+4,4,4,'#fff');R(px+24,py+5,2,2,'#8a5a30');
   }
   if(t==='P'){box(px+4,py+9,8,6,'#c06a34');R(px+4,py+9,8,2,'#e08a4a');box(px+2,py+1,12,8,'#2f8a3e');R(px+4,py,8,3,'#48b058');R(px+5,py+3,2,2,'#86d474')}
-  if(t==='C'){box(px+2,py+1,12,14,'#4b3b78');R(px+3,py+2,10,7,T%40<20?'#c0a0ff':'#9a6bff');R(px+4,py+3,3,1,'#fff');c.fillStyle='#fff';c.font='7px '+FP;c.fillText('+',px+5,py+9);R(px+3,py+11,10,2,'#2c2348')}
+  if(t==='C'){box(px+2,py+1,12,14,'#4b3b78');R(px+3,py+2,10,7,T%40<20?'#c0a0ff':'#9a6bff');R(px+4,py+3,3,1,'#fff');c.fillStyle='#fff';c.font='7px '+FP;c.fillText('+',px+5,py+9);R(px+3,py+11,10,2,'#2c2348');const n=pendingAt(l.id).length;if(n){emote(px,py-2,'…','#fff','#4b3b78');label(px+8,py-25,`SUMMONING ${n}`,'#4b3b78','#fff')}}
   if(t==='O'){box(px-6,py-14,28,22,'#c8a070');R(px-5,py-13,26,1,'#e0bc8a');AG.forEach((a,i)=>{const col={working:'#3caa5a',waiting:'#f0c040',error:'#e04848',idle:'#a0a8b0',paused:'#707880'}[a.state];box(px-3+(i%6)*4,py-11+Math.floor(i/6)*6,2,3,col)})}
   if(t==='Q'&&IG[y][x-1]!=='Q'&&IG[y-1][x]!=='Q'){box(px,py,32,30,'#9a6a44');R(px+2,py+2,28,26,'#fff');R(px+2,py+11,28,17,'#5d8de0');R(px+2,py+11,28,2,'#86aaf0');box(px+6,py+3,10,6,'#f4f4f4')}
 }
@@ -459,8 +462,8 @@ function townSign(s){
   if(MAP.kind!=='town')return say(s.title,s.text);
   const xs=AG.filter(a=>locById(a.loc).town===MAP.id),n=xs.filter(a=>a.state==='waiting'||a.state==='error');
   say(s.title,`${s.text} ${MAP.locs.length} places · ${xs.length} agents${n.length?` · ${n.length} need you`:''}.`)}
-function signInfo(l){const xs=AG.filter(a=>a.loc===l.id);
-  say(l.name+(l.district?` · ${l.district}`:''),xs.length?xs.map(a=>`${a.name} — ${stateWord(a)}`).join(' · '):'Nobody works here yet. Go in and use the terminal to summon an agent.')}
+function signInfo(l){const xs=AG.filter(a=>a.loc===l.id);const pend=pendingAt(l.id).length;
+  say(l.name+(l.district?` · ${l.district}`:''),(xs.length?xs.map(a=>`${a.name} — ${stateWord(a)}`).join(' · '):'Nobody works here yet. Go in and use the terminal to summon an agent.')+(pend?` · ${pend} new agent${pend>1?'s':''} on the way`:''))}
 const stateWord=a=>({working:'working',waiting:'needs you',idle:'free',error:'stuck',paused:'paused'})[a.state];
 function talkTo(a){
   const run=runFor(a);
@@ -469,6 +472,7 @@ function talkTo(a){
     :a.state==='working'?`Working on: ${a.title}${a.lastTool?` (using ${a.lastTool})`:''}.`
     :(a.last||a.title);
   say(`${a.name} · ${a.role}`,head,[
+    a.canMessage===false?{label:'Reply in Antigravity',fn:()=>say(a.name,'This conversation lives in the Antigravity app — open it there to reply. Agents you summon here can be messaged from Agent Hub.')}:
     {label:a.state==='waiting'||a.state==='error'?'Answer':'Send a message',fn:()=>ask(a.name,a.state==='waiting'||a.state==='error'?a.ask:`What should I do next? (${a.role} will pick it up in the background)`,v=>tell(a,v))},
     {label:'Status?',fn:()=>say(a.name,`${a.title}. Last update ${ago(a.ageSec)}. Folder: ${a.cwd.replace(/^\/Users\/[^/]+/,'~')}`,[{label:'Last thing I said',fn:()=>say(a.name,a.last||'Nothing yet.',[{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])},
     {label:'Bye',fn:closeDlg}]);
@@ -479,12 +483,13 @@ async function tell(a,v){say(a.name,'…');
 }
 function summon(){
   const here=AG.filter(a=>a.loc===cur.id);
-  const go=agent=>ask('Terminal',`What should the new ${({codex:'Codex',gemini:'Gemini'})[agent]||'Claude Code'} agent work on in ${cur.name}?`,async task=>{
+  const go=agent=>ask('Terminal',`What should the new ${({codex:'Codex',gemini:'Gemini',antigravity:'Antigravity'})[agent]||'Claude Code'} agent work on in ${cur.name}?`,async task=>{
     say('Terminal','Summoning…');
     try{await api.summon(cur.id,task,agent);say('Terminal',`✨ Summoned! The new agent will take a desk here within a few seconds.`);timers.push(setTimeout(sync,4000))}
     catch(e){say('Terminal',`Couldn’t summon: ${e.message}`)}});
-  say('Terminal',`SUMMONING TERMINAL — ${cur.name}. ${here.length?`${here.length} agent${here.length>1?'s':''} here.`:'Nobody here yet.'} Summon a new agent?`,[
-   {label:'Claude Code',fn:()=>go('claude')},{label:'Codex',fn:()=>go('codex')},{label:'Gemini',fn:()=>go('gemini')},{label:'Cancel',fn:closeDlg}]);
+  const pend=pendingAt(cur.id).length;
+  say('Terminal',`SUMMONING TERMINAL — ${cur.name}. ${here.length?`${here.length} agent${here.length>1?'s':''} here.`:'Nobody here yet.'}${pend?` ${pend} on the way.`:''} Summon a new agent?`,[
+   {label:'Claude Code',fn:()=>go('claude')},{label:'Codex',fn:()=>go('codex')},{label:'Gemini',fn:()=>go('gemini')},{label:'Antigravity',fn:()=>go('antigravity')},{label:'Cancel',fn:closeDlg}]);
 }
 function buildLot(lot){
   const t=MAP.town;

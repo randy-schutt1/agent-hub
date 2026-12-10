@@ -8,8 +8,12 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
 
 ## How it works (verified in code)
 - `lib/towns.ts` — the single source for towns, districts, buildings, lots and each building's folders (relative to `~`). To move a project, edit this file. A folder ending in `-` matches siblings by prefix.
-- `lib/server/sessions.ts` — reads Claude Code (`~/.claude/projects`), Codex (`~/.codex/sessions`) and Gemini CLI (`~/.gemini/tmp/<project>/chats`, folder from `.project_root`) logs; reads only the tail/head of each, maps `cwd` → building (longest folder match; worktrees outside a project match by folder name; else **Lost & Found** in The Forge), and infers state: working (recent activity), needs you (turn ended with a question, or a tool call left unapproved), error (API error), idle.
-- `lib/server/runs.ts` — "Send a message" resumes a session headless (`claude -p --resume <id>` / `codex exec resume <id>` / `gemini -p --resume <id>`; a new Gemini run gets `--session-id` so it can be resumed); the summoning terminal starts a new one in the building's folder. Runs are saved to `~/.agent-hub/runs.json` after every change and their output to `~/.agent-hub/runs/<id>.out`, so a restart loses nothing.
+- `lib/server/sessions.ts` — reads Claude Code (`~/.claude/projects`), Codex (`~/.codex/sessions`), Gemini CLI (`~/.gemini/tmp/<project>/chats`, folder from `.project_root`) and Antigravity logs; reads only the tail/head of each, maps `cwd` → building (longest folder match; worktrees outside a project match by folder name; else **Lost & Found** in The Forge), and infers state: working (recent activity), needs you (turn ended with a question, or a tool call left unapproved), error (API error), idle.
+  - Antigravity has two stores. **Desktop app** (`~/.gemini/antigravity/conversation_summaries.db`, opened as an immutable read-only SQLite URI — a plain `-readonly` open fails with SQLITE_CANTOPEN when the app isn't holding its WAL files) — shown with `canMessage: false`, because the CLI can't resume them. **CLI `agy`** (`~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`; that store's DB won't open read-only) — folder from Agent Hub's run records, then `cache/last_conversations.json`; these can be messaged.
+- `lib/server/runs.ts` — "Send a message" resumes a session headless (`claude -p --resume <id>` / `codex exec resume <id>` / `gemini -p --resume <id>` / `agy -p --conversation <id> --output-format json`; a new Gemini run gets `--session-id` so it can be resumed); the summoning terminal starts a new one in the building's folder. Runs are saved to `~/.agent-hub/runs.json` after every change and their output to `~/.agent-hub/runs/<id>.out`, so a restart loses nothing.
+  - The store is `AGENT_HUB_HOME` (default `~/.agent-hub`). Every change to `runs.json` goes through `withRuns`: an in-process queue kept on `globalThis` (Next bundles each route separately, so module state isn't shared) plus a `runs.lock` file (pid + time; waits up to 5 s; a lock from a dead pid or older than 15 s is broken). A run is recorded **before** its CLI is spawned; the pid is patched in afterwards; a spawn error patches that run by id. Running runs are never trimmed. An unreadable `runs.json` is moved to `runs.json.corrupt-<ts>`, never overwritten.
+  - Test hooks: `AGENT_HUB_CLAUDE_BIN`, `AGENT_HUB_CODEX_BIN`, `AGENT_HUB_GEMINI_BIN` (and `AGENT_HUB_AGY_BIN`) replace the CLI binaries.
+- `lib/attribution.ts` — who a run belongs to. Agent identity = provider + session (`cc:`/`cx:`/`gm:`/`ag:` + session id). A message run carries `agentId` and shows only on that avatar (older records fall back to provider + `sessionId`). A summon belongs to no avatar: it shows as "summoning" on the building's terminal until its new session is discovered.
 - `lib/server/guard.ts` — every API answers only Host `localhost`; actions also require the `x-agent-hub: 1` header (blocks other websites).
 - `lib/game/engine.ts` — the canvas engine ported from the HTML mockup (`// @ts-nocheck`, excluded from ESLint). React (`components/Game.tsx`, `components/Travel.tsx`) owns the shell; the engine fills the HUD/dialog elements by id.
 
@@ -18,9 +22,12 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
 - `AGENT_HUB_PERMISSION_MODE` — passed to `claude --permission-mode` for runs started here. Unset = Claude Code's own default (tools that need approval are refused in headless runs).
 - `GEMINI_API_KEY` — needed for Gemini agents. Gemini CLI refuses Google sign-in for individual accounts (IneligibleTierError, 2026-12-10), and its own `selectedType` setting outranks the environment, so runs started here also get `GEMINI_CLI_SYSTEM_SETTINGS_PATH` pointing at `~/.agent-hub/gemini-system-settings.json` (API-key auth for these runs only; `~/.gemini/settings.json` is never edited).
 - `AGENT_HUB_GEMINI_APPROVAL_MODE` — passed to `gemini --approval-mode`. Unset = Gemini's own default.
+- `AGENT_HUB_AGY_BIN` — path to the Antigravity CLI (`agy`) binary. Unset = checks `~/.local/bin/agy`, then `agy` on `PATH`. Install `agy` via `curl -fsSL https://antigravity.google/cli/install.sh | bash` (shares OS keyring sign-in with Antigravity App).
+- `AGENT_HUB_AGY_MODE` — passed to `agy --mode` (`accept-edits`, `auto`, `plan`). Unset = `agy`'s own default.
+- `AGENT_HUB_AGY_MODEL` — passed to `agy --model`. Unset = `agy`'s own default.
 
 ## Checks
-- `npx tsc --noEmit` and `npm run lint` must pass before a commit.
+- `npx tsc --noEmit`, `npm run lint` and `npm test` (vitest; temp store + `tests/fake-cli.mjs`, never touches real sessions) must pass before a commit.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
