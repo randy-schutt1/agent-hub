@@ -1,0 +1,39 @@
+# Agent Hub — Agent Valley
+
+A local web app that shows your AI agents as people in a pixel-art world. Each Forge pillar is a town (Taqwa, Jasad, Usrah, Ilm, Amanah, The Forge, Wilayah); each project is a building; your real Claude Code and Codex sessions sit at desks in the building for the folder they work in. Walk, run or bike between towns, or jump anywhere with Travel (T).
+
+## Run
+- `./start.sh` → http://localhost:3039 (binds to localhost only). Forge Portal launches it the same way.
+- Local only by design: it reads `~/.claude/projects` and `~/.codex/sessions` and can start CLI agents, so it is never deployed and never listens on the network.
+
+## How it works (verified in code)
+- `lib/towns.ts` — the single source for towns, districts, buildings, lots and each building's folders (relative to `~`). To move a project, edit this file. A folder ending in `-` matches siblings by prefix.
+- `lib/server/sessions.ts` — reads only the tail/head of each session log, maps `cwd` → building (longest folder match; worktrees outside a project match by folder name; else **Lost & Found** in The Forge), and infers state: working (recent activity), needs you (turn ended with a question, or a tool call left unapproved), error (API error), idle.
+- `lib/server/runs.ts` — "Send a message" resumes a session headless (`claude -p --resume <id>` / `codex exec resume <id>`); the summoning terminal starts a new one in the building's folder. Runs are saved to `~/.agent-hub/runs.json` after every change and their output to `~/.agent-hub/runs/<id>.out`, so a restart loses nothing.
+- `lib/server/guard.ts` — every API answers only Host `localhost`; actions also require the `x-agent-hub: 1` header (blocks other websites).
+- `lib/game/engine.ts` — the canvas engine ported from the HTML mockup (`// @ts-nocheck`, excluded from ESLint). React (`components/Game.tsx`, `components/Travel.tsx`) owns the shell; the engine fills the HUD/dialog elements by id.
+
+## Options (`.env.local`, optional)
+- `AGENT_HUB_WINDOW_HOURS` — how far back sessions count as agents (default 72).
+- `AGENT_HUB_PERMISSION_MODE` — passed to `claude --permission-mode` for runs started here. Unset = Claude Code's own default (tools that need approval are refused in headless runs).
+
+## Checks
+- `npx tsc --noEmit` and `npm run lint` must pass before a commit.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
