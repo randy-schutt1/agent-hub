@@ -22,7 +22,8 @@
 - **Gemini agents need an API key.** Gemini CLI 0.42 refuses this Google account's sign-in (IneligibleTierError: "migrate to Antigravity"). To enable: create a key at https://aistudio.google.com/apikey, add `GEMINI_API_KEY=...` to `apps/agent-hub/.env.local`, restart Agent Hub. Verify: summon a Gemini agent in any building; the toast should show its reply (not "refused your Google sign-in"). Verified so far: with a fake key the run reaches "API key not valid", proving the override switches auth. Portal checkout runs from branch `codex/forge-resource-os` (42 commits ahead of `main`); the Agent Hub registration was committed there, matching earlier registrations.
 
 ## Next
-0. Roster follow-ups: skills per agent; orchestration (agents handing work to each other); persona for adopted sessions (send it as a first message on adopt?).
+0. Roster follow-ups: skills per agent; persona for adopted sessions (send it as a first message on adopt?). Orchestration shipped in 0.9.0 (career team).
+0a. Career team later phases: Strategist (Hakim: market + salary scan into JobPilot Market Intel, skill gap), Coach (Nasih: interview prep packs, follow-up chaser, weekly scorecard), Librarian (Hafiz: proof of work, impact, content). "Identity Manager" still needs Randy's definition.
 1. Persist built lots server-side and let a built lot point at a new project folder.
 2. Show run output inline in the dialog (today it arrives as a toast).
 3. Optional phone access over Tailscale with auth before anything else is exposed.
