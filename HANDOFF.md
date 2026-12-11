@@ -1,6 +1,9 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11, v0.11.1): Dawah Scout (Rahhal)
+## Where things stand (2026-12-11, v0.12.0): Dawah Scout (Rahhal) and Ethnographer (Fahim)
+- **Fahim** `f891ad3d` (roster, Antigravity): Ethnographer of the Haitian dawah curriculum.
+  - Assignment `e4829b9d` in Haitian Dawah. Routine `fahim-ethnography` (kind `dawah-research`, role `ethnographer`, `gemini-4-neon-high`, reads `rahhal-scout`'s records, max 2 new excerpts per source). Not scheduled.
+  - Not run live yet: it needs the Scout's first file in `research/inbox/`, which waits on the first Scout job's transcriptions.
 - **Rahhal** `62b61374` (roster, Antigravity): Scout of the Haitian dawah curriculum.
   - Assignment `496749f1` in the new **Haitian Dawah** building (Taqwa → `~/projects/writing/haitian-dawah-curriculum`). His persona run answered in character and changed no files.
   - Routine `rahhal-scout` (kind `dawah-scout`): model `gemini-4-neon-high`, 20 candidates, 2 per pastor, 6 transcriptions of ≤90 min, 3 excerpts per source. Not scheduled; Run now only. Run brief at `~/.agent-hub/routines/rahhal-scout/brief.md`.
