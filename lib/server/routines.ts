@@ -7,7 +7,7 @@ import { readRoster, setAltSession } from './roster';
 import { buildingFolder } from './buildings';
 import { modelFields } from './modelpick';
 import { agentKey, type Provider } from '../attribution';
-import { isQuotaError, localDate, nextRunAt, searchWindow, showTime } from '../routine';
+import { isNetworkError, isQuotaError, localDate, nextRunAt, searchWindow, showTime } from '../routine';
 import { header, readRoutines, routineDir, RoutineError, tzOf, withLedger, withRoutines, writeReport, type LedgerRun, type Routine } from './routine-store';
 import { kindOf } from './kinds';
 import type { ContextFile, FinishOk } from './kinds/types';
@@ -102,8 +102,20 @@ async function processRun(r: Run): Promise<void> {
       if (markRunFailed) { x.status = 'failed'; x.result = note; }
       Object.assign(x.routine!, { processed: 'done', outcome: 'failed', reportFile: file, counts, note, summary: `Failed: ${note.slice(0, 160)}`, fallbackRunId });
     });
-    // a run that handed over to a fallback isn't the task's end yet: the fallback run reports instead
-    if (!fallbackRunId) await teamHook(r.id);
+    // no network on a scheduled or dispatched run (a Mac just woken): the same CLI once more, a few minutes later
+    let retryAt: string | undefined;
+    if (!fallbackRunId && r.routine!.trigger !== 'manual' && isNetworkError(note) && r.routine!.attempt < 3) {
+      const wait = Number(process.env.AGENT_HUB_NETWORK_RETRY_MS ?? 180e3);
+      retryAt = new Date(Date.now() + wait).toISOString();
+      await patchRun(r.id, x => { x.routine!.note = `${note} — retrying at ${retryAt}`; });
+      setTimeout(() => {
+        runRoutine(rt.id, { provider: r.agent, trigger: r.routine!.trigger === 'fallback' ? 'fallback' : r.routine!.trigger, attempt: r.routine!.attempt + 1, fallbackFrom: r.id, input: r.routine!.input, dispatch: r.routine!.dispatch })
+          .then(x => patchRun(r.id, y => { y.routine!.fallbackRunId = x.id; }))
+          .catch(() => teamHook(r.id));
+      }, wait).unref?.();
+    }
+    // a run that handed over to a fallback or a retry isn't the task's end yet: that run reports instead
+    if (!fallbackRunId && !retryAt) await teamHook(r.id);
   };
 
   if (r.status === 'failed') return fail(r.result || 'The CLI reported a failure with no message.', false);

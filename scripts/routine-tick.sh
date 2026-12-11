@@ -19,6 +19,14 @@ if ! up; then
   for _ in $(seq 1 60); do sleep 3; up && break; done
 fi
 if ! up; then log "Agent Hub did not start; $ID skipped (the next run catches up from the last successful search)"; exit 1; fi
+# A Mac waking at the scheduled time often has no internet for a minute or two (2026-12-11 08:00:
+# "Can't reach the API server, ENOTFOUND"). Wait up to 5 minutes for it before starting the run.
+online() { curl -s -m 8 -o /dev/null https://api.anthropic.com || curl -s -m 8 -o /dev/null https://chatgpt.com; }
+if ! online; then
+  log "$ID: no internet yet; waiting up to 5 minutes"
+  for _ in $(seq 1 30); do sleep 10; online && break; done
+  online || log "$ID: still no internet; starting anyway (a network failure is retried once)"
+fi
 res=$(curl -s -m 120 -X POST "http://localhost:$PORT/api/routines" -H 'content-type: application/json' -H 'x-agent-hub: 1' \
   -d "{\"op\":\"run\",\"id\":\"$ID\",\"trigger\":\"schedule\"}")
 log "$ID: $res"

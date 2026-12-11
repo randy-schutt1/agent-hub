@@ -16,6 +16,7 @@ type Db = Record<'applications' | 'companies' | 'timeline_entries' | 'contacts' 
 let home: string, answers: string, db: Db, methods: string[], pg: http.Server, ap: http.Server;
 let autopilotCalls: { op: string; ids?: string[]; header: string | undefined }[];
 let applyStatus: Record<string, 'ready' | 'needs-you' | 'failed'>;
+let confirmed: Set<string>, gmail: Record<string, string[]>;
 const USER = '11111111-1111-1111-1111-111111111111';
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -54,11 +55,17 @@ function fakeAutopilot() {
     req.on('data', c => { body += c; });
     req.on('end', () => {
       const send = (code: number, v: unknown) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
+      if (req.method === 'GET' && req.url!.startsWith('/api/autopilot/inbox')) {
+        const q = new URL(req.url!, 'http://x').searchParams.get('q') || '';
+        const co = Object.keys(gmail).find(k => q.includes(k));
+        return send(200, { signedIn: true, rows: co ? gmail[co] : [] });
+      }
       if (req.method === 'GET') return send(200, { ok: true });
       const b = JSON.parse(body || '{}');
       autopilotCalls.push({ op: b.op, ids: b.ids, header: req.headers['x-agent-hub'] as string | undefined });
       if (req.headers['x-agent-hub'] !== '1') return send(403, { ok: false, error: 'header' });
       if (b.op === 'apply') return send(200, { ok: true, data: { warnings: [], reports: b.ids.map((id: string) => ({ applicationId: id, title: 't', company: 'c', url: 'u', status: applyStatus[id] ?? 'ready', filled: 9, filledByAi: 1, needsYou: applyStatus[id] === 'needs-you' ? ['Upload a writing sample'] : [], unanswered: [] })) } });
+      if (b.op === 'confirm') return send(200, { ok: true, data: { results: b.ids.map((id: string) => ({ applicationId: id, outcome: confirmed.has(id) ? 'submitted' : 'open', detail: confirmed.has(id) ? 'Application received' : 'No confirmation' })) } });
       if (b.op === 'submit') return send(200, { ok: true, data: { results: b.ids.map((id: string) => ({ applicationId: id, outcome: 'submitted', detail: 'Thank you for applying' })) } });
       send(400, { ok: false, error: 'op' });
     });
@@ -73,7 +80,7 @@ const say = (who: string, text: string) => fsp.writeFile(path.join(answers, `${w
 
 async function mods() {
   vi.resetModules();
-  return { ...await import('@/lib/server/roster'), ...await import('@/lib/server/routines'), ...await import('@/lib/server/runs'), ...await import('@/lib/server/team'), ...await import('@/lib/server/shortlist') };
+  return { ...await import('@/lib/server/roster'), ...await import('@/lib/server/routines'), ...await import('@/lib/server/runs'), ...await import('@/lib/server/team'), ...await import('@/lib/server/shortlist'), ...await import('@/lib/server/applied') };
 }
 type M = Awaited<ReturnType<typeof mods>>;
 async function settle(m: M, ms = 25_000) {
@@ -105,7 +112,9 @@ async function team(m: M, o: { submit?: boolean } = {}) {
   await m.upsertRoutine({ ...base(basira, 'basira-curate', 'Shortlist'), kind: 'jobpilot-curate', maxPicks: 5 });
   await m.upsertRoutine({ ...base(zayd, 'zayd-apply', 'Apply'), kind: 'jobpilot-apply', maxApply: 5, dailySubmitCap: 5, submit: o.submit ?? true });
   await m.upsertRoutine({ ...base(fahd, 'fahd-outreach', 'Outreach drafts'), kind: 'outreach-drafts', maxDrafts: 5, lookbackDays: 7 });
-  return { rashid, fahd, nura, basira, zayd };
+  const nasih = await mk('Nasih', 'Follow-up agent', rashid.a.id);
+  await m.upsertRoutine({ ...base(nasih, 'nasih-followup', 'Follow-ups'), kind: 'application-followup', firstFollowUpDays: 7, maxDrafts: 5, maxChecks: 10 });
+  return { rashid, fahd, nura, basira, zayd, nasih };
 }
 const PLAN = { brief: 'Find, pick, apply, reach out.', tasks: [
   { agent: 'Nura', routine: 'nura-jobpilot' }, { agent: 'Basira', routine: 'basira-curate', after: 0 },
@@ -119,7 +128,7 @@ beforeEach(async () => {
   db = { applications: [{ id: 'old-1', user_id: USER, company_id: 'c-acme', job_title: 'Data Analyst', job_url: 'https://acme.com/1', status: 'Applied', notes: null, source: 'Autopilot', date_found: '2026-11-01' }],
     companies: [{ id: 'c-acme', user_id: USER, name: 'Acme, Inc.' }], timeline_entries: [],
     contacts: [{ id: 'ct-1', user_id: USER, company_id: 'c-acme', name: 'Ann Lee', role: 'Recruiter', relationship_status: 'Follow-up Due', next_follow_up_at: '2026-12-01T00:00:00Z' }], generated_artifacts: [] };
-  methods = []; autopilotCalls = []; applyStatus = {};
+  methods = []; autopilotCalls = []; applyStatus = {}; confirmed = new Set(); gmail = {};
   pg = fakeJobPilot(); ap = fakeAutopilot();
   await new Promise<void>(r => pg.listen(0, '127.0.0.1', r));
   await new Promise<void>(r => ap.listen(0, '127.0.0.1', r));
@@ -128,7 +137,7 @@ beforeEach(async () => {
     AGENT_HUB_JOBPILOT_SUPABASE_URL: `http://127.0.0.1:${(pg.address() as AddressInfo).port}`, AGENT_HUB_JOBPILOT_SUPABASE_KEY: 'test-key',
     AGENT_HUB_JOBPILOT_LOCAL: `http://127.0.0.1:${(ap.address() as AddressInfo).port}`,
   });
-  for (const k of ['FAKE_MODE', 'FAKE_ANSWER_FILE', 'AGENT_HUB_CLAUDE_MODEL']) delete process.env[k];
+  for (const k of ['FAKE_MODE', 'FAKE_ANSWER_FILE', 'AGENT_HUB_CLAUDE_MODEL', 'AGENT_HUB_NETWORK_RETRY_MS']) delete process.env[k];
 });
 afterEach(async () => {
   await new Promise(r => pg.close(r)); await new Promise(r => ap.close(r));
@@ -160,6 +169,9 @@ describe('career team', () => {
     const sl = (await m.readShortlist()).items;
     expect(sl.map(i => [i.applicationId, i.state])).toEqual([['applications-2', 'submitted'], ['applications-3', 'needs-you']]);
     expect(sl[1].note).toMatch(/writing sample/);
+    // what went out is handed to Basira (backlog evaluator) and Nasih (follow-up)
+    expect((await m.readApplied()).items.map(i => [i.applicationId, i.by, i.basira, i.jobpilotStatus])).toEqual([['applications-2', 'autopilot', 'new', 'Saved']]);
+    expect(await fsp.readFile(runs.find(r => r.routine?.id === 'zayd-apply')!.routine!.reportFile!, 'utf8')).toMatch(/Handed to Basira and Nasih[\s\S]*JobPilot status: Saved ⚠ not Applied yet/);
     expect(db.timeline_entries.filter(t => t.kind === 'note').map(t => t.title)).toEqual(['Shortlisted for applying by Basira', 'Shortlisted for applying by Basira']);
     expect(autopilotCalls).toEqual([{ op: 'apply', ids: ['applications-2', 'applications-3'], header: '1' }, { op: 'submit', ids: ['applications-2'], header: '1' }]);
     expect(db.generated_artifacts.map(a => [a.kind, a.title, a.prompt_version])).toEqual([['follow_up_email', 'To Ann Lee, Acme: follow up', 'agent-hub:Fahd']]);
@@ -201,6 +213,68 @@ describe('career team', () => {
     expect((await m.openItems()).map(i => i.applicationId)).toEqual(['old-1']);
     plan = (await m.readPlans()).plans[0];
     expect(plan.tasks[0].reason).toMatch(/without a usable lead list/);
+  });
+
+  it('a job finished by hand is confirmed and handed on; Basira is told; Nasih reads replies and drafts due follow-ups', async () => {
+    const m = await mods();
+    await team(m);
+    const old = new Date(Date.now() - 10 * 864e5).toISOString();
+    db.applications.push({ id: 'app-dms', user_id: USER, company_id: 'c-dms', job_title: 'AI Enablement Lead', job_url: 'https://x/dms', status: 'Applied', notes: null, source: 'Nura', date_found: today() });
+    db.companies.push({ id: 'c-dms', user_id: USER, name: 'DMS' });
+    await m.withShortlist(s => { s.items.push({ applicationId: 'app-dms', companyId: 'c-dms', company: 'DMS', title: 'AI Enablement Lead', url: null, rank: 1, reason: 'r', pickedBy: 'Basira', pickedRunId: 'x', pickedAt: old, state: 'needs-you', note: 'Upload a writing sample', updatedAt: old }); });
+    confirmed.add('app-dms');
+    // Zayd's run: nothing new to apply to, but the hand-finished job is confirmed from its tab
+    await say('Zayd', json({ apply: [], drop: [] }));
+    await m.runRoutine('zayd-apply');
+    await settle(m);
+    expect(autopilotCalls.map(c => c.op)).toEqual(['confirm']);
+    expect((await m.readShortlist()).items[0]).toMatchObject({ state: 'submitted', note: 'Finished by Randy: Application received' });
+    expect((await m.readApplied()).items.map(i => [i.applicationId, i.by, i.basira, i.jobpilotStatus])).toEqual([['app-dms', 'randy', 'new', 'Applied']]);
+
+    // Basira, as backlog evaluator, gets it on her next run and it is marked seen; she can't pick it
+    await say('Basira', json({ picks: [{ applicationId: 'app-dms', rank: 1, reason: 'x' }], passed: [] }));
+    await m.runRoutine('basira-curate');
+    const runs = await settle(m);
+    const br = runs.find(r => r.routine?.id === 'basira-curate')!;
+    expect(br.routine!.counts).toMatchObject({ picked: 0, applied: 1 });
+    expect(await fsp.readFile(br.routine!.reportFile!, 'utf8')).toMatch(/Applied since the last run[\s\S]*AI Enablement Lead\*\*, DMS[\s\S]*by Randy; JobPilot: Applied/);
+    expect((await m.readApplied()).items[0].basira).toBe('seen');
+
+    // Nasih: Gmail shows an interview request for one; another, applied 10 days ago with no reply, gets a follow-up draft
+    await m.withApplied(a => { a.items[0].appliedAt = old; a.items.push({ ...a.items[0], applicationId: 'old-1', companyId: 'c-acme', company: 'Acme', title: 'Data Analyst', followUp: {} }); });
+    gmail = { DMS: ['recruiter@dms.com · Next steps · Could you share times for a call? · Dec 11'] };
+    await say('Nasih', json({ updates: [{ applicationId: 'app-dms', signal: 'interview', evidence: 'Recruiter asked for times for a call' }, { applicationId: 'old-1', signal: 'no-reply' }],
+      drafts: [{ applicationId: 'old-1', title: 'To the hiring team, Acme: follow-up', body: 'Hello' }, { applicationId: 'app-dms', title: 'x', body: 'y' }] }));
+    await m.runRoutine('nasih-followup');
+    const nr = (await settle(m)).find(r => r.routine?.id === 'nasih-followup')!;
+    expect(nr.routine!.summary).toBe('1 reply need you · 1 follow-up draft');
+    expect(db.generated_artifacts.map(a => [a.kind, a.application_id, a.prompt_version])).toEqual([['follow_up_email', 'old-1', 'agent-hub:Nasih']]);
+    expect(db.timeline_entries.filter(t => /Reply seen/.test(String(t.title))).map(t => t.application_id)).toEqual(['app-dms']);
+    const ctx = JSON.parse(await fsp.readFile(path.join(nr.routine!.contextDir, 'applications.json'), 'utf8'));
+    expect(ctx.find((x: { applicationId: string }) => x.applicationId === 'app-dms').gmail).toEqual(gmail.DMS);
+    const items = (await m.readApplied()).items;
+    expect(items.find(i => i.applicationId === 'app-dms')!.followUp).toMatchObject({ signal: 'interview', needsYou: 'Move it to Interviewing in JobPilot and reply.' });
+    expect(items.find(i => i.applicationId === 'old-1')!.followUp.draftedAt).toBeTruthy();
+    expect(new Set(methods)).toEqual(new Set(['GET', 'POST']));
+  });
+
+  it('a dispatched run that hits a network error is retried once, then the plan carries on', async () => {
+    process.env.FAKE_MODE = 'network-once';
+    process.env.FAKE_ONCE_FILE = path.join(home, 'once');
+    process.env.AGENT_HUB_NETWORK_RETRY_MS = '300';
+    await say('Rashid', json({ brief: 'x', tasks: [{ agent: 'Basira', routine: 'basira-curate' }] }));
+    await say('Basira', json({ picks: [], passed: [] }));
+    const m = await mods();
+    await team(m);
+    await m.runRoutine('rashid-plan', { trigger: 'schedule' }); // its first call fails (no network), then it is retried
+    await settle(m);
+    await new Promise(r => setTimeout(r, 600)); // the retry waits AGENT_HUB_NETWORK_RETRY_MS
+    const runs = await settle(m);
+    const plans = runs.filter(r => r.routine?.id === 'rashid-plan');
+    expect(plans.map(r => r.routine!.outcome)).toEqual(['failed', 'success']);
+    expect(plans[0].routine!.note).toMatch(/ENOTFOUND\) — retrying at/);
+    expect(plans[0].routine!.fallbackRunId).toBe(plans[1].id);
+    expect((await m.readPlans()).plans[0].tasks.map(t => t.state)).toEqual(['done']);
   });
 
   it('a paused routine never starts; a lead’s reply to a message hands out work', async () => {

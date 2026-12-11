@@ -5,6 +5,7 @@ import { leadsKind } from './jobpilot-leads';
 import { curateKind } from './jobpilot-curate';
 import { applyKind } from './jobpilot-apply';
 import { outreachKind } from './outreach-drafts';
+import { followupKind } from './application-followup';
 import { planKind } from './orchestrator-plan';
 
 // Every routine kind Agent Hub can run. A routine's `kind` picks its handler here.
@@ -13,6 +14,7 @@ const KIND: Record<RoutineKindName, Kind<never>> = {
   'jobpilot-curate': curateKind as Kind<never>,
   'jobpilot-apply': applyKind as Kind<never>,
   'outreach-drafts': outreachKind as Kind<never>,
+  'application-followup': followupKind as Kind<never>,
   'orchestrator-plan': planKind as Kind<never>,
 };
 

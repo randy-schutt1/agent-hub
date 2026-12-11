@@ -81,3 +81,40 @@ export function checkDrafts(json: unknown, o: { contacts: Set<string>; companies
   }
   return { drafts, refused };
 }
+
+export const SIGNALS = ['no-reply', 'rejected', 'interview', 'assessment', 'offer', 'other'] as const;
+export type FollowSignal = typeof SIGNALS[number];
+export type FollowUpdate = { applicationId: string; signal: FollowSignal; evidence: string };
+export type FollowDraft = { applicationId: string; title: string; body: string; contactId?: string };
+/**
+ * Nasih's answer: a reply signal per application (only applications he was given; a signal other
+ * than "no-reply" needs evidence), and follow-up drafts only for applications marked "no-reply"
+ * that are due (`due`), one each, at most `max`.
+ */
+export function checkFollowUps(json: unknown, o: { applied: Set<string>; due: Set<string>; contacts: Set<string>; max: number }) {
+  const updates: FollowUpdate[] = [], drafts: FollowDraft[] = [], refused: { applicationId: string; reason: string }[] = [];
+  for (const v of arr((json as { updates?: unknown })?.updates)) {
+    const x = (v ?? {}) as Record<string, unknown>;
+    const u = { applicationId: str(x.applicationId, 80), signal: str(x.signal, 20) as FollowSignal, evidence: str(x.evidence, 400) };
+    if (!o.applied.has(u.applicationId)) { refused.push({ applicationId: u.applicationId || '(none)', reason: 'Not an application that went out.' }); continue; }
+    if (!SIGNALS.includes(u.signal)) { refused.push({ applicationId: u.applicationId, reason: `Unknown signal “${u.signal}”.` }); continue; }
+    if (u.signal !== 'no-reply' && !u.evidence) { refused.push({ applicationId: u.applicationId, reason: 'A reply needs evidence (what the email said).' }); continue; }
+    if (updates.some(y => y.applicationId === u.applicationId)) continue;
+    updates.push(u);
+  }
+  const quiet = new Set(updates.filter(u => u.signal === 'no-reply').map(u => u.applicationId));
+  for (const v of arr((json as { drafts?: unknown })?.drafts)) {
+    const x = (v ?? {}) as Record<string, unknown>;
+    const d: FollowDraft = { applicationId: str(x.applicationId, 80), title: str(x.title, 200), body: str(x.body, 3000), contactId: str(x.contactId, 80) || undefined };
+    const no = (reason: string) => refused.push({ applicationId: d.applicationId || '(none)', reason });
+    if (!o.applied.has(d.applicationId)) { no('Not an application that went out.'); continue; }
+    if (!d.title || !d.body) { no('A draft needs a title and a body.'); continue; }
+    if (!o.due.has(d.applicationId)) { no('Not due for a follow-up yet.'); continue; }
+    if (!quiet.has(d.applicationId)) { no('Only applications with no reply get a follow-up.'); continue; }
+    if (d.contactId && !o.contacts.has(d.contactId)) { no('Unknown contact.'); continue; }
+    if (drafts.some(y => y.applicationId === d.applicationId)) { no('One follow-up per application per run.'); continue; }
+    if (drafts.length >= o.max) { no(`Over the limit of ${o.max} drafts.`); continue; }
+    drafts.push(d);
+  }
+  return { updates, drafts, refused };
+}

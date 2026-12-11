@@ -54,12 +54,13 @@ export default function TeamToday({ leadId, onClose, onMore, onRoster }: { leadI
               <span key={t.i} className="step">{i > 0 && <i>→</i>}<span className={'st ' + t.state} title={t.reason || t.summary || t.state}>{t.agentName ?? t.agent} {taskMark(t.state)}</span></span>
             ))}</div>}
             <div className="items">
+              {d.replies.map(i => <div key={'r' + i.applicationId}>✉ {i.company} · {i.title}: {i.signal} — {i.action} <em>{i.evidence.slice(0, 60)}</em></div>)}
               {needs.map(i => <div key={i.applicationId}>⚠ {i.company} · {i.title}: {i.note || 'needs you'} <em>open in JobPilot</em></div>)}
               {failed.map(i => <div key={i.applicationId}>✕ {i.company} · {i.title}: {i.note || 'failed'}</div>)}
               {fails.map((e, k) => <div key={'f' + k}>✕ {e.agentName}{e.routineName ? ` · ${e.routineName}` : ''}: {e.summary}</div>)}
               {sent.length > 0 && <div>✓ {sent.map(i => i.company).join(', ')} submitted</div>}
               {drafts.map((e, k) => <div key={'d' + k}>✎ {e.summary} <em>{e.agentName}</em></div>)}
-              {!needs.length && !failed.length && !fails.length && !sent.length && !drafts.length && <div className="empty">Nothing yet today.</div>}
+              {!d.replies.length && !needs.length && !failed.length && !fails.length && !sent.length && !drafts.length && <div className="empty">Nothing yet today.</div>}
             </div>
           </>
         )}

@@ -215,7 +215,9 @@ export async function teamOverview() {
   const isToday = (at?: string) => !!at && localDate(new Date(at), TZ) === today;
   const { readRoutines } = await import('./routine-store');
   const { readShortlist } = await import('./shortlist');
-  const [roster, plans, inbox, runs, { routines }, shortlist] = await Promise.all([readRoster(), readPlans(), readInbox(), listRuns(), readRoutines(), readShortlist()]);
+  const { readApplied } = await import('./applied');
+  const [roster, plans, inbox, runs, { routines }, shortlist, applied] = await Promise.all([readRoster(), readPlans(), readInbox(), listRuns(), readRoutines(), readShortlist(), readApplied()]);
+  const replies = applied.items.filter(i => i.followUp.needsYou);
   const live = roster.agents.filter(a => !a.retiredAt);
   const name = (id?: string) => live.find(a => a.id === id)?.name ?? null;
   const done = runs.filter(r => r.routine?.processed === 'done' && isToday(r.startedAt));
@@ -235,7 +237,8 @@ export async function teamOverview() {
       sessionAgentId: (() => { const s = a.assignments.find(x => !x.endedAt && x.sessionId); return s ? agentKey(s.provider, s.sessionId!) : null; })(),
       routines: summaries.filter(r => r.agentId === a.id),
     })),
-    tiles: { found: sum('jobpilot-leads', 'added'), applied: sum('jobpilot-apply', 'submitted'), needsYou: shortlist.items.filter(i => i.state === 'needs-you').length, drafts: sum('outreach-drafts', 'drafts') },
+    tiles: { found: sum('jobpilot-leads', 'added'), applied: sum('jobpilot-apply', 'submitted'), needsYou: shortlist.items.filter(i => i.state === 'needs-you').length + replies.length, drafts: sum('outreach-drafts', 'drafts') + sum('application-followup', 'drafts') },
+    replies: replies.map(i => ({ applicationId: i.applicationId, company: i.company, title: i.title, signal: i.followUp.signal ?? 'other', evidence: i.followUp.evidence ?? '', action: i.followUp.needsYou! })),
     plan: todays[todays.length - 1] ?? null,
     inbox: inbox.filter(e => isToday(e.at)),
     shortlist: shortlist.items.filter(i => isToday(i.updatedAt) || i.state === 'open' || i.state === 'ready' || i.state === 'needs-you'),
