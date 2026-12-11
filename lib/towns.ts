@@ -33,6 +33,7 @@ export const TOWNS: Town[] = [
         b('Limye Islayik', IA + 'limye-islayik'),
         b('Islam Limye Ayiti', IA + 'islam-limye-ayiti'),
         b('Islamik Dawah Site', P + 'clients/Islamik Dawah Website'),
+        b('Haitian Dawah', P + 'writing/haitian-dawah-curriculum'),
         b('Dua Cards', P + 'apps/Dua Cards', 'Documents/Dua cards'),
         b('SFL Masjid Events', P + 'clients/sfl-masjid-events'),
         b('Masjid Calendar', P + 'apps/masjid-calendar'),

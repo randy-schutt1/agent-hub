@@ -37,6 +37,16 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
   - Network: `scripts/routine-tick.sh` waits up to 5 minutes for the internet before a scheduled run; a scheduled or dispatched run that fails with a network error (`isNetworkError` in `lib/routine.ts`) is retried once on the same CLI after 3 minutes (`AGENT_HUB_NETWORK_RETRY_MS`), up to attempt 3; the retried run carries the same plan task.
   - UI: hover any agent indoors for a card (role, lead, team, last run); Roster Book → **Team** tab (org chart, routines with a pause switch, the applier's day and submit count); talking to a lead opens **Today** (`components/TeamToday.tsx`: numbers, the plan's chain, what needs you, ask box, Plan again; More… opens the usual dialog). Mockup: `docs/mockups/career-team-mockup.html` (A on all three).
 
+- **Dawah Scout** (kind `dawah-scout`; `lib/server/kinds/dawah-scout.ts`, media and queue `lib/server/scout.ts`, pure checks `lib/scout.ts`; building **Haitian Dawah** in Taqwa → `~/projects/writing/haitian-dawah-curriculum`): the research Scout of the Haitian dawah curriculum. One job = two runs on one Antigravity conversation:
+  1. **search**: Antigravity (Gemini, your Google sign-in, no API key) in `--mode plan --sandbox`, which allows web search only, no files and no shell. It proposes candidate sermons.
+  2. Agent Hub opens every link itself: it follows Google's redirect links and reads title, channel, date, length and captions with yt-dlp. Model-given facts are never used for these. Kreyòl recordings without real captions are queued for `scripts/scout-transcribe.sh` (yt-dlp audio → `scripts/transcribe-kreyol.py` with `infrastructure/creole-stt`'s venv and cached `jsbeaudry/whisper-medium-oswald`, 30 s chunks with timestamps). Transcriptions run one at a time, in the background, stopped after 3× the recording (at least 30 min). State is in `<store>/scout/batches.json`, files in `<store>/scout/media/<key>/`, written as each finishes.
+  3. **excerpt**: the same conversation gets the transcripts inline and returns the curriculum's Source Records and Excerpts. Code keeps an excerpt only if its words are in that source's transcript (word-level approximate match, ≤12% of words different). The kept text becomes the transcript's own words, and `where` the transcript's times. Machine words never get "high" confidence. Agent Hub writes `<building>/research/inbox/<date>-scout-<run>.json` + `.md`, and remembers each source in the ledger so it is never logged twice.
+  - YouTube's own captions count only for French or English. It has no Kreyòl recognition: a Kreyòl sermon's only "original" track was English, and its "ht" track a translation of that (checked 2026-12-11).
+  - The prompt is built from the curriculum's `agents/shared/mission.md`, `research-rules.md` and `contracts.md` plus the run brief (`<store>/routines/<id>/brief.md`).
+  - The search run reports `held` and hands over (`pending`). Only the excerpt run reports to the team and moves `lastSuccessAt`. A new job won't start while one is in flight.
+  - Engine support added for it: `stage` on routine runs, kinds marked `inline` may run on Antigravity, and kinds marked `freshSession` start each job in a new conversation.
+  - Test hooks: `AGENT_HUB_AGY_BIN`, `AGENT_HUB_YTDLP_BIN`, `AGENT_HUB_SCOUT_TRANSCRIBE`.
+
 ## Options (`.env.local`, optional)
 - `AGENT_HUB_WINDOW_HOURS` — how far back sessions count as agents (default 72).
 - `AGENT_HUB_PERMISSION_MODE` — passed to `claude --permission-mode` for runs started here. Unset = Claude Code's own default (tools that need approval are refused in headless runs).
@@ -47,6 +57,7 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
 - `AGENT_HUB_AGY_BIN` — path to the Antigravity CLI (`agy`) binary. Unset = checks `~/.local/bin/agy`, then `agy` on `PATH`. Install `agy` via `curl -fsSL https://antigravity.google/cli/install.sh | bash` (shares OS keyring sign-in with Antigravity App).
 - `AGENT_HUB_AGY_MODE` — passed to `agy --mode` (`accept-edits`, `auto`, `plan`). Unset = `agy`'s own default.
 - `AGENT_HUB_AGY_MODEL` — passed to `agy --model`. Unset = `agy`'s own default.
+- `AGENT_HUB_STT_PYTHON` — Python for the Scout's Kreyòl transcription (default `~/projects/infrastructure/creole-stt/.venv/bin/python`). `AGENT_HUB_STT_MODEL` overrides the model id.
 
 ## Checks
 - `npx tsc --noEmit`, `npm run lint` and `npm test` (vitest; temp store + `tests/fake-cli.mjs`, never touches real sessions) must pass before a commit.

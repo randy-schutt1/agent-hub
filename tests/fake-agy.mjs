@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+// Stand-in for the Antigravity CLI (agy) in tests: prints agy's --output-format json result.
+// The answer is <FAKE_ANSWER_DIR>/<stage>.md, where the stage is read from the prompt ("stage: search" / "stage: excerpt").
+// FAKE_ARGS_FILE, when set, receives the argv as JSON at <FAKE_ARGS_FILE>.<stage>.
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+const args = process.argv.slice(2);
+const prompt = args[args.indexOf('-p') + 1] ?? '';
+const stage = /stage: (\w+)/.exec(prompt)?.[1] ?? 'none';
+if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(`${process.env.FAKE_ARGS_FILE}.${stage}`, JSON.stringify(args));
+const conv = args.includes('--conversation') ? args[args.indexOf('--conversation') + 1] : randomUUID();
+const f = `${process.env.FAKE_ANSWER_DIR}/${stage}.md`;
+const response = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : `ok:${stage}`;
+setTimeout(() => process.stdout.write(JSON.stringify({ conversation_id: conv, status: 'SUCCESS', response, duration_seconds: 1 }) + '\n'), 20);

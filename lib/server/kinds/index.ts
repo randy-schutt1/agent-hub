@@ -7,6 +7,7 @@ import { applyKind } from './jobpilot-apply';
 import { outreachKind } from './outreach-drafts';
 import { followupKind } from './application-followup';
 import { planKind } from './orchestrator-plan';
+import { scoutKind } from './dawah-scout';
 
 // Every routine kind Agent Hub can run. A routine's `kind` picks its handler here.
 const KIND: Record<RoutineKindName, Kind<never>> = {
@@ -16,6 +17,7 @@ const KIND: Record<RoutineKindName, Kind<never>> = {
   'outreach-drafts': outreachKind as Kind<never>,
   'application-followup': followupKind as Kind<never>,
   'orchestrator-plan': planKind as Kind<never>,
+  'dawah-scout': scoutKind as Kind<never>,
 };
 
 export function kindOf<R extends Routine>(rt: R): Kind<R> {
