@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 — 2026-12-10
+- Routines: pay minimum can be annual base or hourly (`payTarget`, `payTargetHourly`). Leads whose posted range tops out below it are skipped (were only flagged); Undisclosed pay is kept.
+- Leads carry an employment type (full-time, contract with length, contract-to-hire with months to conversion), saved in the JobPilot notes.
+- Nura: up to 50 leads per run; search states and contract rules in her brief.
+
 ## 0.8.0 — 2026-12-10
 - **Routines**: a roster assignment can have a repeatable job with a standing brief (`<store>/routines/<id>/brief.md`, loaded fresh into every run), a run ledger, reports, and a daily schedule. First kind: `jobpilot-leads` (Nura, the JobPilot job search analyst).
 - Routine runs are research runs: web search and page reading, file reading, no writes. Codex gets `--search` and a read-only sandbox (whatever `.env.local` says); Claude gets only WebSearch/WebFetch/Read/Glob/Grep; Gemini only its web and read tools. Antigravity is refused (its CLI has no read-only mode that can read files).

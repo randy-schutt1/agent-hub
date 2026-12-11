@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseTop, classify, lastJsonBlock, leadNotes, normUrl, parseLeads, remoteType, type Existing, type Lead } from '@/lib/leads';
+import { baseTop, classify, hourlyTop, lastJsonBlock, leadNotes, normUrl, parseLeads, remoteType, type Existing, type Lead } from '@/lib/leads';
 
 // The rules that decide what Agent Hub saves to JobPilot from a research agent's lead list.
 const lead = (p: Partial<Lead>): Lead => ({
@@ -75,12 +75,23 @@ describe('verification and scope rules', () => {
 });
 
 describe('pay, notes and parsing', () => {
-  it('flags a posted base that tops out below the target; missing pay stays Undisclosed', () => {
+  it('skips postings whose range tops out below the minimum ($140k/yr or $70/hr); missing pay stays Undisclosed', () => {
     expect(baseTop({ basePay: '$110K – $135K' })).toBe(135000);
     expect(baseTop({ basePay: 'Undisclosed' })).toBeNull();
-    const out = classify([lead({ basePay: '$110,000 - $135,000' })], [], O);
-    expect(out[0].flags.join()).toMatch(/tops out at \$135,000, below the \$140,000 target/);
-    expect(classify([lead({ basePay: 'Undisclosed' })], [], O)[0].flags).toEqual([]);
+    expect(hourlyTop({ basePay: '$60.50–$75/hr' })).toBe(75);
+    expect(baseTop({ basePay: '$60–$75 per hour' })).toBeNull();
+    const P = { ...O, payTargetHourly: 70 };
+    const out = classify([
+      lead({ rank: 1, basePay: '$110,000 - $135,000', url: 'https://acme.com/1' }),
+      lead({ rank: 2, basePay: '$55–$65/hr', title: 'B', url: 'https://acme.com/2', employmentType: 'contract, 12 months' }),
+      lead({ rank: 3, basePay: '$70–$85/hr', title: 'C', url: 'https://acme.com/3', employmentType: 'contract-to-hire, 6 months' }),
+      lead({ rank: 4, basePay: 'Undisclosed', title: 'D', url: 'https://acme.com/4' }),
+      lead({ rank: 5, basePay: '$120,000–$140,000', title: 'E', url: 'https://acme.com/5' }),
+    ], [], P);
+    expect(kinds(out)).toEqual(['skip', 'skip', 'add', 'add', 'add']);
+    expect((out[0] as { reason: string }).reason).toMatch(/tops out at \$135,000, below the \$140,000 minimum/);
+    expect((out[1] as { reason: string }).reason).toMatch(/\$65\/hr, below the \$70\/hr minimum/);
+    expect(leadNotes(out[2].lead, [], { agent: 'Nura', runId: 'r', dateFound: '2026-12-10' })).toContain('Employment: contract-to-hire, 6 months');
   });
   it('writes every brief field into the notes, base and total comp apart', () => {
     const n = leadNotes(lead({ reqId: 'R-9', totalComp: '$200k OTE' }), ['x'], { agent: 'Nura', runId: 'abc', dateFound: '2026-12-10' });

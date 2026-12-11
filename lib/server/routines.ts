@@ -32,7 +32,7 @@ export type Routine = {
   schedule?: { time: string; tz: string; enabled: boolean };
   resumePath?: string;
   benchmarks: { label: string; applicationId?: string; summary: string }[];
-  maxLeads: number; lookbackDays: number; overlapHours: number; payTarget: number;
+  maxLeads: number; lookbackDays: number; overlapHours: number; payTarget: number; payTargetHourly?: number;
   source: string;
   lastSuccessAt?: string; createdAt: string;
 };
@@ -130,7 +130,7 @@ export async function runRoutine(id: string, o: { provider?: Provider; model?: s
   const brief = await fsp.readFile(path.join(routineDir(id), 'brief.md'), 'utf8').catch(() => '');
   if (!brief.trim()) throw new RoutineError(`The standing brief is missing (${path.join(routineDir(id), 'brief.md')}).`);
   const trigger = o.trigger ?? 'manual';
-  const text = routinePrompt({ agentName: agent.name, brief, runLabel: `${rt.name}, ${ctxId}`, trigger, window, tz, today, contextDir, files, maxLeads: rt.maxLeads, payTarget: rt.payTarget });
+  const text = routinePrompt({ agentName: agent.name, brief, runLabel: `${rt.name}, ${ctxId}`, trigger, window, tz, today, contextDir, files, maxLeads: rt.maxLeads, payTarget: rt.payTarget, payTargetHourly: rt.payTargetHourly });
   const m = await modelFields(prov, o.model, agent.models);
   const run = await startRun({
     kind: sessionId ? 'message' : 'summon', agent: prov, buildingId: rt.buildingId, cwd: bd.folder, text, tools: 'research',
@@ -219,7 +219,7 @@ async function processRun(r: Run): Promise<void> {
   let companies: { id: string; name: string }[] = [];
   try {
     const snap = await snapshot(); companies = snap.companies;
-    outcomes = classify(all, snap.records, { windowStart: r.routine!.window.from, max: rt.maxLeads, payTarget: rt.payTarget });
+    outcomes = classify(all, snap.records, { windowStart: r.routine!.window.from, max: rt.maxLeads, payTarget: rt.payTarget, payTargetHourly: rt.payTargetHourly });
   } catch (e) {
     unreachable = (e as Error).message;
     outcomes = all.map(l => ({ kind: 'hold' as const, lead: l, reason: `JobPilot couldn’t be checked for duplicates (${unreachable}); held for review.`, flags: [] }));

@@ -62,7 +62,7 @@ export const isQuotaError = (msg: string | undefined) =>
 export type PromptInput = {
   agentName: string; brief: string; runLabel: string; trigger: 'manual' | 'schedule' | 'fallback';
   window: Window; tz: string; today: string; contextDir: string; files: { name: string; about: string }[];
-  maxLeads: number; payTarget: number;
+  maxLeads: number; payTarget: number; payTargetHourly?: number;
 };
 
 /** The whole prompt for one run: the standing brief (loaded fresh every run), this run's inputs, and the output contract. */
@@ -86,11 +86,11 @@ ${p.files.map(f => `  - ${f.name}: ${f.about}`).join('\n')}
 1. A short markdown report: counts (found, skipped with reasons, held with reasons), ranked leads with links, up to two picks for Zayd to prepare first with the résumé angle for each (nothing advances without Randy's decision), tools you used, and checks you could not complete.
 2. Then, last, one fenced \`\`\`json block exactly in this shape (at most ${p.maxLeads} leads, best first; [] when none qualify):
 \`\`\`
-{"leads":[{"rank":1,"employer":"","title":"","reqId":"or null","url":"direct employer or ATS URL","postedDate":"YYYY-MM-DD or Undisclosed","dateFound":"${p.today}","location":"","workArrangement":"remote | hybrid | on-site","basePay":"as posted, or Undisclosed","baseMax":null,"totalComp":null,"benchmark":"Kong | Metro Elevator | ISO New England","reasons":["specific reason 1","specific reason 2"],"gap":"biggest gap or open question","matchStrength":"strong | good | stretch","availabilityConfirmed":true,"verifiedAt":"ISO time you checked","verification":"what the employer page showed","changeNote":null}],
+{"leads":[{"rank":1,"employer":"","title":"","reqId":"or null","url":"direct employer or ATS URL","postedDate":"YYYY-MM-DD or Undisclosed","dateFound":"${p.today}","location":"","workArrangement":"remote | hybrid | on-site","employmentType":"full-time | contract (length) | contract-to-hire (months to conversion)","basePay":"as posted (annual or hourly), or Undisclosed","baseMax":null,"totalComp":null,"benchmark":"Kong | Metro Elevator | ISO New England","reasons":["specific reason 1","specific reason 2"],"gap":"biggest gap or open question","matchStrength":"strong | good | stretch","availabilityConfirmed":true,"verifiedAt":"ISO time you checked","verification":"what the employer page showed","changeNote":null}],
  "skipped":[{"employer":"","title":"","url":"","reason":""}],
  "held":[{"employer":"","title":"","url":"","reason":""}],
  "zaydPicks":[{"rank":1,"resumeAngle":""}],
  "toolsUsed":[""],"checksNotCompleted":[""]}
 \`\`\`
-baseMax is the top of the posted base range in dollars (number) or null. Flag ranges that top out below $${p.payTarget.toLocaleString('en-US')} in your report; keep base pay and total compensation separate.`;
+baseMax is the top of the posted base range (annual dollars, or the hourly rate for hourly pay) as a number, or null. Pay minimum: $${p.payTarget.toLocaleString('en-US')}/year base${p.payTargetHourly ? ` or $${p.payTargetHourly}/hour` : ''}; Agent Hub skips postings whose range tops out below it (Undisclosed pay is kept). Keep base pay and total compensation separate.`;
 }
