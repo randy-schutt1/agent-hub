@@ -25,7 +25,8 @@ type Base = {
 export type LeadsRoutine = Base & {
   kind: 'jobpilot-leads';
   resumePath?: string;
-  benchmarks: { label: string; applicationId?: string; summary: string }[];
+  /** a benchmark's job description: from its JobPilot record, else a text file on this Mac, else the summary */
+  benchmarks: { label: string; applicationId?: string; file?: string; summary: string }[];
   maxLeads: number; lookbackDays: number; overlapHours: number; payTarget: number; payTargetHourly?: number;
   source: string;
 };

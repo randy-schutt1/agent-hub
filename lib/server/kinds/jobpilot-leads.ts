@@ -1,8 +1,9 @@
 import 'server-only';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createLead, jobDescription, readBack, recordUrl, snapshot } from '../jobpilot';
+import { createLead, jobDescription, readBack, recordUrl, snapshot, trackedCompanies } from '../jobpilot';
 import { readLedger, routineDir, withLedger, type LeadsRoutine } from '../routine-store';
 import { classify, lastJsonBlock, leadNotes, normEmployer, parseLeads, remoteType, type Lead, type Outcome } from '../../leads';
 import { localDate, routinePrompt } from '../../routine';
@@ -43,13 +44,25 @@ export const leadsKind: Kind<LeadsRoutine> = {
     } catch (e) {
       await write('jobpilot-records.tsv', '', `EMPTY: JobPilot could not be read (${(e as Error).message}). Hold every lead for review.`);
     }
+    try {
+      const cos = await trackedCompanies();
+      const clean = (v: unknown) => String(v ?? '').replace(/[\t\n]+/g, ' ').trim();
+      await write('jobpilot-companies.tsv', ['company\tcareers_url\tindustry\tlocation\tpriority\tinterest', ...cos.map(c => [c.name, c.career_url, c.industry, c.location, c.priority, c.interest_level].map(clean).join('\t'))].join('\n'),
+        `the ${cos.length} companies Randy tracks in JobPilot, with careers pages: check these employers' boards first`);
+    } catch { /* the records snapshot already says whether JobPilot could be read */ }
+    // standing reference material for this routine (notes, past search rules, model job descriptions)
+    const refDir = path.join(routineDir(rt.id), 'reference');
+    for (const f of (await fsp.readdir(refDir).catch(() => [] as string[])).filter(f => /\.(md|txt|tsv|json)$/i.test(f)).sort()) {
+      await write(`reference-${f}`, await fsp.readFile(path.join(refDir, f), 'utf8'), `reference: ${f} (standing notes for this search; the brief wins where they differ)`);
+    }
     const ledger = await readLedger(rt.id);
     await write('ledger.json', JSON.stringify({ lastSuccessAt: rt.lastSuccessAt ?? null, runs: ledger.runs.slice(-30), leads: ledger.leads.map(x => ({ ...x, lead: undefined })) }, null, 1),
       'your prior runs and every lead you reported before (outcome, JobPilot record id). Use it for duplicates and the last successful search date.');
     files.push({ name: path.join(routineDir(rt.id), 'reports'), about: 'folder of your earlier reports (markdown), newest last by name' });
     await resumeFile(rt.resumePath, write, files);
     for (const b of rt.benchmarks) {
-      const jd = b.applicationId ? await jobDescription(b.applicationId).catch(() => null) : null;
+      const fromFile = b.file ? await fsp.readFile(b.file, 'utf8').catch(() => '') : '';
+      const jd = b.applicationId ? await jobDescription(b.applicationId).catch(() => null) : fromFile.trim() ? { title: b.label, text: fromFile } : null;
       const name = `benchmark-${b.label.split(/\s/)[0].toLowerCase().replace(/[^a-z]/g, '')}.txt`;
       if (jd?.text.trim()) await write(name, `${b.label}\n\n${jd.text}`, `full job description: ${b.label}`);
       else await write(name, `${b.label}\n\n(Original job description unavailable; benchmark summary:)\n${b.summary}`, `benchmark summary only (original unavailable): ${b.label}`);

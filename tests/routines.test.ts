@@ -132,6 +132,27 @@ describe('routine runs', () => {
     expect(runs[1].routine!.window.from).toBe(new Date(Date.parse(rt.lastSuccessAt!) - 24 * 3600e3).toISOString());
   });
 
+  it('gives the run tracked companies, reference notes and a benchmark read from a file', async () => {
+    await fsp.writeFile(process.env.FAKE_ANSWER_FILE!, answer([]));
+    db.companies[0] = { ...db.companies[0], career_url: 'https://boards.greenhouse.io/acme', industry: 'Software' };
+    const m = await mods();
+    const { agent, assignment } = await setup(m);
+    const jd = path.join(home, 'metro.txt');
+    await fsp.writeFile(jd, 'FULL METRO JD');
+    await m.upsertRoutine({ ...(await m.readRoutines()).routines[0], agentId: agent.id, assignmentId: assignment.id,
+      benchmarks: [{ label: 'Metro Elevator — AI Business Solutions Lead', file: jd, summary: 'short' }] } as Parameters<typeof m.upsertRoutine>[0]);
+    await fsp.mkdir(path.join(m.routineDir('nura-jobpilot'), 'reference'), { recursive: true });
+    await fsp.writeFile(path.join(m.routineDir('nura-jobpilot'), 'reference', 'search-notes.md'), 'Avoid banking.');
+    const run = await m.runRoutine('nura-jobpilot');
+    const ctx = run.routine!.contextDir;
+    expect(await fsp.readFile(path.join(ctx, 'jobpilot-companies.tsv'), 'utf8')).toMatch(/Acme, Inc\.\thttps:\/\/boards\.greenhouse\.io\/acme\tSoftware/);
+    expect(await fsp.readFile(path.join(ctx, 'reference-search-notes.md'), 'utf8')).toBe('Avoid banking.');
+    expect(await fsp.readFile(path.join(ctx, 'benchmark-metro.txt'), 'utf8')).toContain('FULL METRO JD');
+    expect(run.text).toContain('jobpilot-companies.tsv');
+    expect(run.text).toContain('reference-search-notes.md');
+    await settle(m);
+  });
+
   it('an answer without a lead list fails the run and keeps lastSuccessAt', async () => {
     await fsp.writeFile(process.env.FAKE_ANSWER_FILE!, 'I looked around but here is no JSON.');
     const m = await mods();
