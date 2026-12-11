@@ -176,21 +176,31 @@ export async function finishRoutineRuns(): Promise<number> {
   return n;
 }
 
-/** While routine runs or team tasks are in flight, check every 20 s; the server handles them even if nobody has the page open. */
-export function ensureWatcher() {
+/** One watcher step: finish routine runs, team tasks and Scout jobs; stop the watcher when nothing is left. */
+async function watchTick() {
   const g = globalThis as { __agentHubRoutineWatch?: ReturnType<typeof setInterval> };
+  try {
+    await finishRoutineRuns();
+    const team = await import('./team');
+    await team.tickTeam();
+    const scout = await import('./scout');
+    await scout.tickScout();
+    const left = (await listRuns()).some(r => r.routine && (r.status === 'running' || r.routine.processed !== 'done')) || await team.teamBusy() || await scout.scoutBusy();
+    if (!left && g.__agentHubRoutineWatch) { clearInterval(g.__agentHubRoutineWatch); g.__agentHubRoutineWatch = undefined; }
+  } catch (e) { console.error('[agent-hub] routine watcher', e); }
+}
+
+/**
+ * While routine runs, team tasks or Scout jobs are in flight, check every 20 s; the server handles them even if
+ * nobody has the page open. The interval calls the latest watchTick: `next dev` reloads this module, but an
+ * interval started before a reload would otherwise keep running the old code (seen 2026-12-11: a job's
+ * transcriptions waited because the old watcher didn't know about them).
+ */
+export function ensureWatcher() {
+  const g = globalThis as { __agentHubRoutineWatch?: ReturnType<typeof setInterval>; __agentHubWatchTick?: () => Promise<void> };
+  g.__agentHubWatchTick = watchTick;
   if (g.__agentHubRoutineWatch) return;
-  g.__agentHubRoutineWatch = setInterval(async () => {
-    try {
-      await finishRoutineRuns();
-      const team = await import('./team');
-      await team.tickTeam();
-      const scout = await import('./scout');
-      await scout.tickScout();
-      const left = (await listRuns()).some(r => r.routine && (r.status === 'running' || r.routine.processed !== 'done')) || await team.teamBusy() || await scout.scoutBusy();
-      if (!left && g.__agentHubRoutineWatch) { clearInterval(g.__agentHubRoutineWatch); g.__agentHubRoutineWatch = undefined; }
-    } catch (e) { console.error('[agent-hub] routine watcher', e); }
-  }, 20e3);
+  g.__agentHubRoutineWatch = setInterval(() => { void g.__agentHubWatchTick?.(); }, 20e3);
 }
 
 /** What the Roster Book shows for an assignment's routine. */
