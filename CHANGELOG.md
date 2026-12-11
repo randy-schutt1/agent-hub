@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.2 — 2026-12-10
+- Zayd's report: an item Autopilot lists twice is shown once.
+
 ## 0.9.1 — 2026-12-10
 - Team digest: a finished task shows as done (its state is saved before the inbox line rebuilds the digest).
 

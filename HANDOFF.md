@@ -1,6 +1,6 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-10 late, v0.9.1): career team
+## Where things stand (2026-12-10 late, v0.9.2): career team
 - **Team (live in `~/.agent-hub/roster.json`)**, all assigned to JobPilot (Amanah) with their own sessions:
   - **Rashid** `1af5c9a1`: Career orchestrator. Claude, session `24edcf8b…`.
   - **Fahd** `ee24f786`: Hunter lead, outreach. Claude, `c9948a87…`. Reports to Rashid.
@@ -20,10 +20,15 @@
   - GoodLeap, Director, Servicing AI & Strategic Projects
 
   It wrote 2/2 JobPilot timeline notes and a report with reasons, résumé angles and the jobs it passed over. The inbox and digest were written; the digest showed the task as still "started", which is fixed in 0.9.1.
+- **Zayd live (run `5b19d28a`, prepare only)**: both postings checked live; Autopilot filled both and stopped; nothing submitted. Both **need Randy**:
+  - DMS (Paylocity): address, county, state and a job end date are missing from JobPilot's answer bank (Autopilot added them to its pending list).
+  - GoodLeap (Lever): Autopilot couldn't find the application form.
+
+  The tabs stay open in JobPilot's Apply browser while JobPilot keeps running.
 - **Not verified live**:
   - Rashid's scheduled 8:00 plan.
   - Nura dispatched by a plan.
-  - Zayd through JobPilot Autopilot (see blockers).
+  - A Zayd submit (off).
   - Fahd's drafts.
 
   All are covered by `tests/career-team.test.ts` (fake CLI, fake JobPilot DB, fake Autopilot).
@@ -45,7 +50,7 @@
 - Not verified: Gemini/Antigravity confirmed model (not read; they show the requested model or "CLI default"); phone/touch controls; >6 agents per building.
 
 ## External blockers
-- **Zayd can't apply until the JobPilot that runs on :3004 has the new route.** The route merged in randy-schutt1/Job-tracker#11 (`main`), but `~/projects/apps/job-search-app` is checked out on `fix/applied-date-on-status-change` with local edits (`.claude/launch.json`, `.claude/settings.local.json`), and Agent Hub starts JobPilot from that checkout. Fix: in that folder, merge `main` into the branch (or finish that branch and switch to `main`), then restart JobPilot. Verify: `curl -s -X POST http://127.0.0.1:3004/api/agent/autopilot -H 'content-type: application/json' -H 'x-agent-hub: 1' -d '{"op":"status"}'` returns `{"ok":true,…}`. Then Roster Book → Team → Zayd → Run now (prepare only), and check the report.
+- (Resolved 2026-12-10 22:40 ET) JobPilot's checkout (`fix/applied-date-on-status-change`) was fast-forwarded to `main` (0 own commits; 3 new from main incl. the route; not pushed; its uncommitted `.claude/` edits and untracked HANDOFF.md untouched). JobPilot lint + 345 tests pass; started with `./start.sh` on 127.0.0.1:3004; `status` op → `{"ok":true}`, no header → 403.
 - **Turning on Zayd's submitting** (after one good prepare-only report): set `submit: true` on `zayd-apply` (`POST /api/routines {op:'save', routine:{…, submit:true}}`, or edit `~/.agent-hub/routines.json`).
 - **Gemini fallback for Nura needs `GEMINI_API_KEY`** (same steps as below). Until then a fallback chain stops after Claude. Antigravity is deliberately not a fallback: its CLI's plan mode refuses to read files and its default mode runs shell commands without asking (tested 2026-12-10), so it can't run read-only. Verify after adding the key: Roster Book → Nura → Run now → Gemini.
 - **Codex runs from Agent Hub are read-only** (`AGENT_HUB_CODEX_SANDBOX=read-only` in `.env.local`) because of the JobPilot audit. Remove that line for Codex agents that should edit files.

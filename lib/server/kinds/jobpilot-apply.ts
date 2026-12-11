@@ -75,7 +75,7 @@ export const applyKind: Kind<ApplyRoutine> = {
       if (s) return s.outcome === 'submitted' ? { state: 'submitted', note: s.detail } : { state: s.outcome === 'no-tab' ? 'failed' : 'needs-you', note: `${s.outcome}: ${s.detail}` };
       if (!p) return { state: 'failed', note: 'Autopilot returned no report for this job.' };
       if (p.status === 'ready') return { state: 'ready', note: `Filled and ready; not submitted. ${heldWhy}`.trim() };
-      if (p.status === 'needs-you') return { state: 'needs-you', note: [...p.needsYou, ...p.unanswered.map(q => `Unanswered: ${q}`)].join(' · ') || 'Needs you.' };
+      if (p.status === 'needs-you') return { state: 'needs-you', note: [...new Set([...p.needsYou, ...p.unanswered.map(q => `Unanswered: ${q}`)])].join(' · ') || 'Needs you.' };
       return { state: 'failed', note: p.error || 'Autopilot couldn’t fill it.' };
     };
     const outcomes = plan.apply.map(id => ({ id, ...stateOf(id) }));
