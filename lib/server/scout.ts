@@ -38,7 +38,7 @@ const SPEC = { name: 'scout/batches', empty: (): Batches => ({ version: 1, batch
 export const readBatches = () => readJson(SPEC);
 export const withBatches = <T,>(fn: (b: Batches) => T | Promise<T>) => withJson(SPEC, async b => { const r = await fn(b); b.batches = b.batches.slice(-50); return r; });
 
-const mediaDir = (key: string) => path.join(storeDir(), 'scout', 'media', key.replace(/[^a-zA-Z0-9_-]+/g, '_'));
+export const mediaDir = (key: string) => path.join(storeDir(), 'scout', 'media', key.replace(/[^a-zA-Z0-9_-]+/g, '_'));
 const ytdlp = () => process.env.AGENT_HUB_YTDLP_BIN || (fs.existsSync('/opt/homebrew/bin/yt-dlp') ? '/opt/homebrew/bin/yt-dlp' : 'yt-dlp');
 
 /** Search answers often carry Google's grounding redirect instead of the page: follow it to the real link. */
