@@ -39,7 +39,13 @@ export type RoutineRunInfo = {
   window: { from: string; to: string; basis: 'first' | 'since-last-success' };
   /** set once Agent Hub has handled the finished run (saved leads, wrote the report) */
   processed?: 'claimed' | 'done'; outcome?: 'success' | 'held' | 'failed';
-  reportFile?: string; counts?: { added: number; skipped: number; held: number }; note?: string; fallbackRunId?: string;
+  reportFile?: string; counts?: Record<string, number>; note?: string; fallbackRunId?: string;
+  /** one line for the team inbox and the Roster Book, e.g. "3 submitted, 1 needs you" */
+  summary?: string;
+  /** a note for this run only, from the lead who dispatched it */
+  input?: string;
+  /** set when a team lead's plan started this run: which plan, which task, and who sent it */
+  dispatch?: { planId: string; task: number; by: string; byName: string };
 };
 export type NewRun = Omit<Run, 'id' | 'startedAt' | 'status' | 'pid'>;
 

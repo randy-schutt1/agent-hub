@@ -1,0 +1,108 @@
+import 'server-only';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { readJson, storeDir, withJson } from './store';
+import type { Run } from './runs';
+import type { Provider } from '../attribution';
+import type { Lead } from '../leads';
+import { localDate, showTime } from '../routine';
+
+// Routine config, ledger and report files, shared by the engine (routines.ts) and every routine kind
+// (kinds/*.ts). Files, under <store>/routines/<id>/: brief.md, ledger.json, reports/<date>-<runId>.md,
+// runs/<ctx>/ (that run's read-only inputs).
+
+type Base = {
+  id: string; name: string;
+  agentId: string; assignmentId: string; buildingId: string;
+  /** CLIs in fallback order; the first is the assignment's own */
+  providers: Provider[];
+  schedule?: { time: string; tz: string; enabled: boolean };
+  /** paused: neither a schedule, a dispatch nor "Run now" starts it */
+  paused?: boolean;
+  lastSuccessAt?: string; createdAt: string;
+};
+/** Nura: search the web for new jobs and save them to JobPilot as Saved (create-only). */
+export type LeadsRoutine = Base & {
+  kind: 'jobpilot-leads';
+  resumePath?: string;
+  benchmarks: { label: string; applicationId?: string; summary: string }[];
+  maxLeads: number; lookbackDays: number; overlapHours: number; payTarget: number; payTargetHourly?: number;
+  source: string;
+};
+/** Basira: pick from JobPilot's Saved backlog what Zayd applies to next. */
+export type CurateRoutine = Base & { kind: 'jobpilot-curate'; resumePath?: string; maxPicks: number; payTarget?: number; payTargetHourly?: number };
+/** Zayd: apply to the open shortlist through JobPilot Autopilot; submit when Autopilot says ready. */
+export type ApplyRoutine = Base & { kind: 'jobpilot-apply'; maxApply: number; dailySubmitCap: number; submit: boolean };
+/** Fahd: outreach drafts saved to JobPilot (never sent). */
+export type OutreachRoutine = Base & { kind: 'outreach-drafts'; maxDrafts: number; lookbackDays: number };
+/** Rashid: read the team's state and dispatch today's work. */
+export type PlanRoutine = Base & { kind: 'orchestrator-plan'; maxTasks: number };
+export type Routine = LeadsRoutine | CurateRoutine | ApplyRoutine | OutreachRoutine | PlanRoutine;
+export type RoutineKindName = Routine['kind'];
+export const KINDS: RoutineKindName[] = ['jobpilot-leads', 'jobpilot-curate', 'jobpilot-apply', 'outreach-drafts', 'orchestrator-plan'];
+
+type Routines = { version: 1; routines: Routine[] };
+const SPEC = { name: 'routines', empty: (): Routines => ({ version: 1, routines: [] }), valid: (v: unknown): v is Routines => !!v && Array.isArray((v as Routines).routines) };
+export const readRoutines = () => readJson(SPEC);
+export const withRoutines = <T,>(fn: (r: Routines) => T | Promise<T>) => withJson(SPEC, fn);
+
+export type Counts = Record<string, number>;
+export type LedgerRun = {
+  runId: string; provider: Provider; model?: string; ranModel?: string; trigger: string; startedAt: string; finishedAt: string;
+  window: { from: string; to: string }; outcome: 'success' | 'held' | 'failed'; note?: string;
+  counts: Counts; reportFile?: string;
+};
+export type LedgerLead = {
+  key: string; employer: string; title: string; url: string; reqId?: string | null; postedDate: string; firstSeen: string; runId: string;
+  outcome: 'added' | 'skipped' | 'held'; reason?: string; recordId?: string; retry?: boolean; lead?: Lead;
+};
+/** Any other kind's per-item history (a pick, an application, a draft): `key` is what "never twice" checks. */
+export type LedgerItem = { kind: RoutineKindName; key: string; runId: string; at: string; outcome: string; note?: string; data?: Record<string, unknown> };
+export type Ledger = { version: 1; runs: LedgerRun[]; leads: LedgerLead[]; items?: LedgerItem[] };
+
+export const routineDir = (id: string) => path.join(storeDir(), 'routines', id);
+const ledgerSpec = (id: string) => ({ name: `routines/${id}/ledger`, empty: (): Ledger => ({ version: 1, runs: [], leads: [] }), valid: (v: unknown): v is Ledger => !!v && Array.isArray((v as Ledger).runs) });
+export const readLedger = (id: string) => readJson(ledgerSpec(id));
+export async function withLedger<T>(id: string, fn: (l: Ledger) => T | Promise<T>) { await fsp.mkdir(routineDir(id), { recursive: true }); return withJson(ledgerSpec(id), fn); }
+
+export class RoutineError extends Error { status = 400; constructor(m: string, s = 400) { super(m); this.status = s; } }
+
+/** Create or update a routine (setup script / API). Keeps lastSuccessAt; never duplicates an id. */
+export const upsertRoutine = (input: (Omit<LeadsRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<CurateRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ApplyRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<OutreachRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<PlanRoutine, 'createdAt' | 'lastSuccessAt'>) & { brief?: string }) => withRoutines(async r => {
+  const { brief, ...rest } = input;
+  delete (rest as Partial<Routine>).lastSuccessAt; // only a successful run moves it
+  const i = r.routines.findIndex(x => x.id === rest.id);
+  const next = (i >= 0 ? { ...r.routines[i], ...rest } : { ...rest, createdAt: new Date().toISOString() }) as Routine;
+  if (i >= 0) r.routines[i] = next; else r.routines.push(next);
+  await fsp.mkdir(routineDir(next.id), { recursive: true });
+  if (brief !== undefined) await fsp.writeFile(path.join(routineDir(next.id), 'brief.md'), brief);
+  return next;
+});
+
+/** Pause or resume a routine. */
+export const setPaused = (id: string, paused: boolean) => withRoutines(r => {
+  const t = r.routines.find(x => x.id === id);
+  if (!t) throw new RoutineError('No such routine.', 404);
+  if (paused) t.paused = true; else delete t.paused;
+  return t;
+});
+
+export const tzOf = (rt: Pick<Base, 'schedule'>) => rt.schedule?.tz || 'America/New_York';
+
+export async function writeReport(rt: Routine, r: Run, body: string) {
+  const dir = path.join(routineDir(rt.id), 'reports');
+  await fsp.mkdir(dir, { recursive: true });
+  const file = path.join(dir, `${localDate(new Date(r.startedAt), tzOf(rt))}-${r.id}.md`);
+  await fsp.writeFile(file, body);
+  return file;
+}
+
+export function header(rt: Routine, r: Run, tz: string) {
+  const w = r.routine!.window;
+  return [
+    `# ${rt.name}: run ${r.id}`,
+    `- Started: ${showTime(r.startedAt, tz)} (${r.routine!.trigger}${r.routine!.attempt > 1 ? `, attempt ${r.routine!.attempt}` : ''})`,
+    `- CLI: ${r.agent} · model requested: ${r.model || 'CLI default'}${r.ranModel ? ` · ran: ${r.ranModel}` : ''}`,
+    rt.kind === 'jobpilot-leads' ? `- Search window: ${showTime(w.from, tz)} → ${showTime(w.to, tz)} (${w.basis === 'first' ? `first run, ${rt.lookbackDays} days` : `since last success, ${rt.overlapHours} h overlap`})` : '',
+  ].filter(Boolean).join('\n');
+}
