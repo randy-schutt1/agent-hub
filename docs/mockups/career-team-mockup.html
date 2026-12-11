@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Hub — career team mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=VT323&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#1e4a2a;font-family:VT323,monospace;color:#404050;overflow:hidden}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+#switch{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:50;display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(20,20,20,.9)}
+#switch button{color:#bbb;padding:8px 14px;border-radius:999px;font-family:Silkscreen;font-size:11px;white-space:nowrap}
+#switch button.on{background:#fff;color:#111}
+.view{position:fixed;inset:0;display:none}
+.view.on{display:block}
+.label{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-family:Silkscreen;font-size:12px;color:#fff;background:rgba(0,0,0,.55);padding:5px 12px;border-radius:6px;z-index:5;white-space:nowrap}
+.world{position:absolute;inset:0;background:
+  repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 48px),
+  repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 2px,transparent 2px 48px),#86d26a}
+.world.dim{filter:brightness(.55)}
+.gba{background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35)}
+.pp{width:36px;height:46px;position:relative;flex:none}
+.pp i{position:absolute;display:block}
+.pp .h{left:6px;top:0;width:24px;height:14px;background:var(--hair);border-radius:6px 6px 0 0;box-shadow:0 0 0 2px #2a2a3a}
+.pp .f{left:8px;top:10px;width:20px;height:14px;background:var(--skin);box-shadow:0 0 0 2px #2a2a3a}
+.pp .f:before,.pp .f:after{content:"";position:absolute;top:5px;width:3px;height:4px;background:#26263a}
+.pp .f:before{left:4px}.pp .f:after{right:4px}
+.pp .b{left:6px;top:24px;width:24px;height:14px;background:var(--shirt);box-shadow:0 0 0 2px #2a2a3a}
+.pp .l{left:10px;top:38px;width:16px;height:8px;background:var(--pants);box-shadow:0 0 0 2px #2a2a3a}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #2a2a3a;vertical-align:middle}
+.working{background:#46e094}.waiting{background:#ffd23f}.idle{background:#a0a8b0}.error{background:#e04848}.paused{background:#fff;border-style:dashed}
+.btn{font-family:Silkscreen;font-size:11px;background:#ffd23f;border:3px solid #2a2a3a;border-radius:6px;padding:3px 10px;box-shadow:0 3px 0 #2a2a3a}
+.btn.o{background:#fff}
+.sk{font-family:Silkscreen;font-size:10px;color:#888}
+h2{font-family:Silkscreen;font-size:14px;color:#3d6ab0;margin-bottom:8px}
+
+/* ===== 1: Hover card ===== */
+.office{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(860px,94vw);height:min(470px,72vh);background:repeating-linear-gradient(0deg,#d8c2a0 0 22px,#c8b088 22px 24px);border:6px solid #30304a}
+.office .wall{position:absolute;left:0;right:0;top:0;height:90px;background:repeating-linear-gradient(90deg,#e8dcc8 0 18px,#ddd0b8 18px 20px);border-bottom:8px solid #8a6e4c}
+.office .sign{position:absolute;left:16px;top:24px;font-family:Silkscreen;font-size:13px;color:#6e4a2c}
+.desk{position:absolute;width:74px;height:30px;background:#8a6e4c;border:3px solid #4a3a2a}
+.ag{position:absolute;display:flex;flex-direction:column;align-items:center;cursor:pointer}
+.ag .nm{font-family:Silkscreen;font-size:10px;background:#2a2a3a;color:#fff;padding:1px 5px;margin-bottom:3px;white-space:nowrap}
+.ag:hover .pp{transform:translateY(-3px)}
+.card{position:absolute;z-index:4;width:250px;padding:8px 10px;font-size:19px;line-height:1.05;pointer-events:none;display:none}
+.card b{font-family:Silkscreen;font-size:13px;color:#2a2a3a}
+.card .role{color:#3d6ab0;font-size:20px;margin:2px 0 4px}
+.card .row{display:flex;justify-content:space-between;gap:8px}
+.card .row span:first-child{color:#888}
+/* option B: bottom bar */
+.bar{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);width:min(640px,92vw);display:none;gap:14px;align-items:center;padding:8px 14px;font-size:21px;z-index:4}
+.bar .pp{transform:scale(1.3);margin:6px 10px}
+.bar b{font-family:Silkscreen;font-size:14px}
+.bar .role{color:#3d6ab0}
+.optpick{position:absolute;top:44px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:6}
+.optpick button{font-family:Silkscreen;font-size:11px;background:rgba(0,0,0,.55);color:#ddd;padding:4px 10px;border-radius:6px}
+.optpick button.on{background:#ffd23f;color:#111}
+
+/* ===== 2: Team view ===== */
+.book{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:min(1000px,95vw);height:min(600px,80vh);display:flex}
+.book .tabs{position:absolute;top:-30px;left:14px;display:flex;gap:4px}
+.book .tabs span{font-family:Silkscreen;font-size:11px;background:#d8d8d0;border:3px solid #4a5a78;border-bottom:0;border-radius:6px 6px 0 0;padding:4px 12px}
+.book .tabs span.on{background:#f8f8f0}
+.tree{flex:1.25;padding:14px;overflow:auto;border-right:3px dashed #c8c8c0}
+.detail{flex:1;padding:14px 18px;overflow:auto;font-size:21px}
+/* Option A: org chart */
+.org{display:flex;flex-direction:column;align-items:center;gap:18px}
+.org .lvl{display:flex;gap:12px;justify-content:center;position:relative}
+.node{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px;border:3px solid #2a2a3a;border-radius:6px;background:#fff;cursor:pointer;min-width:84px;max-width:104px;position:relative;font-size:19px}
+.node.sel{background:#dfe8f8;border-color:#3d6ab0}
+.node.later{opacity:.45;border-style:dashed}
+.node b{font-family:Silkscreen;font-size:11px}
+.node .r{font-size:16px;color:#888;text-align:center;line-height:.95}
+.node .dot{position:absolute;top:5px;right:5px}
+.conn{width:3px;height:14px;background:#2a2a3a;margin:-16px auto -6px}
+.hline{height:3px;background:#2a2a3a;margin:0 auto -15px}
+/* Option B: indented list */
+.list{font-size:21px}
+.li{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.li.sel{background:#dfe8f8}
+.li.later{opacity:.45}
+.li .pp{transform:scale(.6);margin:-9px -7px}
+.li b{font-family:Silkscreen;font-size:12px;color:#2a2a3a;min-width:62px}
+.li .r{color:#888;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .when{font-size:18px;color:#888;white-space:nowrap}
+.indent1{margin-left:24px;border-left:3px solid #c8c8c0}
+.indent2{margin-left:48px;border-left:3px solid #c8c8c0}
+.detail .hero{display:flex;gap:16px;align-items:center;margin-bottom:8px}
+.detail .hero .pp{transform:scale(1.5);transform-origin:left top;margin:0 20px 24px 0}
+.detail .hero b{font-family:Silkscreen;font-size:17px;color:#2a2a3a}
+.detail table{width:100%;border-collapse:collapse;font-size:20px;margin:4px 0 10px}
+.detail th{font-family:Silkscreen;font-size:10px;text-align:left;color:#888;padding:3px}
+.detail td{padding:4px 3px;border-top:2px solid #e6e6de;vertical-align:top}
+.tog{display:inline-flex;width:38px;height:20px;border:3px solid #2a2a3a;border-radius:999px;background:#46e094;position:relative;cursor:pointer;vertical-align:middle}
+.tog:after{content:"";position:absolute;top:1px;left:19px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #2a2a3a;transition:left .1s}
+.tog.off{background:#d0d0c8}.tog.off:after{left:1px}
+.chip{font-family:Silkscreen;font-size:9px;border:2px solid #2a2a3a;border-radius:4px;padding:0 4px;background:#fff;white-space:nowrap}
+.chip.warn{background:#ffe9a8}
+
+/* ===== 3: Rashid digest ===== */
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,94vw);max-height:80vh;overflow:auto;padding:14px 18px;font-size:22px}
+.dlg .top{display:flex;gap:14px;align-items:center;margin-bottom:8px}
+.dlg .top .pp{transform:scale(1.4);transform-origin:left top;margin:0 16px 20px 0}
+.dlg .top b{font-family:Silkscreen;font-size:16px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 10px}
+.tile{border:3px solid #2a2a3a;border-radius:6px;padding:4px 8px;background:#fff;cursor:pointer}
+.tile .n{font-family:Silkscreen;font-size:22px;color:#2a2a3a}
+.tile .t{font-size:18px;color:#888}
+.tile.y{background:#fff6d0}.tile.r{background:#ffe0e0}
+.chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:19px;margin:4px 0 10px}
+.chain span{border:2px solid #2a2a3a;border-radius:4px;padding:0 6px;background:#fff}
+.chain i{font-style:normal;color:#888}
+.items{font-size:20px}
+.items div{padding:3px 0;border-top:2px solid #e6e6de;display:flex;gap:8px;align-items:baseline}
+.items div em{font-style:normal;color:#888;font-size:18px;margin-left:auto;white-space:nowrap}
+.ask{display:flex;gap:8px;margin-top:10px}
+.ask input{flex:1;font:inherit;font-size:20px;border:3px solid #2a2a3a;border-radius:6px;padding:2px 8px;background:#fff}
+.digopts{position:absolute;top:44px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:6}
+.digopts button{font-family:Silkscreen;font-size:11px;background:rgba(0,0,0,.55);color:#ddd;padding:4px 10px;border-radius:6px}
+.digopts button.on{background:#ffd23f;color:#111}
+.feed{font-size:20px}
+.feed .ev{display:flex;gap:10px;padding:4px 0;border-top:2px solid #e6e6de}
+.feed .ev .tm{color:#888;width:52px;flex:none}
+.feed .ev b{font-family:Silkscreen;font-size:11px;min-width:56px}
+</style>
+</head>
+<body>
+
+<!-- ===== 1: HOVER CARD ===== -->
+<section class="view on" id="v1">
+  <div class="world dim"></div>
+  <div class="label">1 · Hover an agent in JobPilot (Amanah)</div>
+  <div class="optpick"><button class="on" data-o="card">A · Card at the agent</button><button data-o="bar">B · Bar at the bottom</button></div>
+  <div class="office" id="office">
+    <div class="wall"></div><div class="sign">JOBPILOT</div>
+  </div>
+  <div class="card gba" id="card"></div>
+  <div class="bar gba" id="bar"></div>
+</section>
+
+<!-- ===== 2: TEAM VIEW ===== -->
+<section class="view" id="v2">
+  <div class="world dim"></div>
+  <div class="label">2 · Roster Book → Team (R)</div>
+  <div class="optpick" id="teamopt"><button class="on" data-o="org">A · Org chart</button><button data-o="list">B · Indented list</button></div>
+  <div class="book gba">
+    <div class="tabs"><span>Agents</span><span class="on">Team</span></div>
+    <div class="tree" id="tree"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+</section>
+
+<!-- ===== 3: RASHID ===== -->
+<section class="view" id="v3">
+  <div class="world dim"></div>
+  <div class="label">3 · Talk to Rashid</div>
+  <div class="digopts" id="digopt"><button class="on" data-o="sum">A · Today's numbers</button><button data-o="feed">B · Timeline</button></div>
+  <div class="dlg gba" id="dlg"></div>
+</section>
+
+<div id="switch">
+  <button class="on" data-v="v1">1 · Hover</button>
+  <button data-v="v2">2 · Team</button>
+  <button data-v="v3">3 · Rashid</button>
+</div>
+
+<script>
+const look = (h,s,sh,p)=>`<div class="pp" style="--hair:${h};--skin:${s};--shirt:${sh};--pants:${p}"><i class="h"></i><i class="f"></i><i class="b"></i><i class="l"></i></div>`;
+const T = [
+  {id:'rashid',name:'Rashid',role:'Career orchestrator',to:null,lvl:0,st:'idle',look:['#2a2a3a','#c98d5e','#3d6ab0','#2a2a3a'],last:'Plan · 8:00 · 4 tasks',routines:[['Daily plan','8:00 daily','done 8:04','on']]},
+  {id:'fahd',name:'Fahd',role:'Hunter lead: acquisition & outreach',to:'Rashid',lvl:1,st:'working',look:['#5a3a22','#e0b088','#c84040','#3a3a4a'],last:'Outreach drafts · running',routines:[['Outreach drafts','after Zayd','running','on']]},
+  {id:'hakim',name:'Hakim',role:'Strategist lead (later)',to:'Rashid',lvl:1,later:true,st:'idle',look:['#888','#c98d5e','#6a8a3a','#2a2a3a'],last:'—',routines:[]},
+  {id:'nasih',name:'Nasih',role:'Coach lead (later)',to:'Rashid',lvl:1,later:true,st:'idle',look:['#2a2a3a','#a86a40','#e0a030','#3a3a4a'],last:'—',routines:[]},
+  {id:'hafiz',name:'Hafiz',role:'Librarian lead (later)',to:'Rashid',lvl:1,later:true,st:'idle',look:['#3a2a1a','#e0b088','#7a5ab0','#2a2a3a'],last:'—',routines:[]},
+  {id:'nura',name:'Nura',role:'Job scout: finds jobs, adds them to the backlog',to:'Fahd',lvl:2,st:'idle',look:['#2a2a3a','#d8a070','#46a0a0','#3a3a4a'],last:'Search · done 8:41 · 18 added',routines:[['Job search','after plan','done 8:41','on']]},
+  {id:'basira',name:'Basira',role:'Job curator: chooses what Zayd applies to',to:'Fahd',lvl:2,st:'idle',look:['#6a3a2a','#e8c098','#d06aa0','#2a2a3a'],last:'Shortlist · done 8:52 · 5 picked',routines:[['Shortlist','after Nura','done 8:52','on']]},
+  {id:'zayd',name:'Zayd',role:'Application specialist: applies to the shortlist',to:'Fahd',lvl:2,st:'waiting',look:['#1a1a1a','#b07850','#e0a030','#2a3a5a'],last:'Apply · 3 submitted · 1 needs you',routines:[['Apply','after Basira','done 9:20','on']]},
+];
+const by = id=>T.find(a=>a.id===id);
+
+/* --- 1: hover --- */
+const office=document.getElementById('office');
+const pos={rashid:[60,130],fahd:[190,130],nura:[330,250],basira:[470,250],zayd:[610,250]};
+for(const [id,[x,y]] of Object.entries(pos)){
+  const a=by(id);
+  office.insertAdjacentHTML('beforeend',`<div class="desk" style="left:${x-18}px;top:${y+48}px"></div><div class="ag" data-id="${id}" style="left:${x}px;top:${y}px"><span class="nm">${a.name}</span>${look(...a.look)}</div>`);
+}
+let hoverMode='card';
+const card=document.getElementById('card'),bar=document.getElementById('bar');
+const cardHTML=a=>`<b>${a.name}</b> <span class="dot ${a.st}"></span><div class="role">${a.role}</div>
+ <div class="row"><span>Reports to</span><span>${a.to??'You'}</span></div>
+ <div class="row"><span>Last run</span><span>${a.last}</span></div>`;
+office.addEventListener('mouseover',e=>{
+  const el=e.target.closest('.ag'); if(!el) return;
+  const a=by(el.dataset.id);
+  if(hoverMode==='card'){
+    const r=el.getBoundingClientRect();
+    card.innerHTML=cardHTML(a); card.style.display='block';
+    card.style.left=Math.min(r.left+r.width/2-125,innerWidth-270)+'px'; card.style.top=(r.top-118)+'px';
+  } else {
+    bar.innerHTML=`${look(...a.look)}<div style="flex:1"><b>${a.name}</b> <span class="dot ${a.st}"></span> <span class="role">${a.role}</span><br><span class="sk">REPORTS TO</span> ${a.to??'You'} &nbsp; <span class="sk">LAST</span> ${a.last}</div><span class="btn o">Talk</span>`;
+    bar.style.display='flex';
+  }
+});
+office.addEventListener('mouseout',e=>{ if(e.target.closest('.ag')){ card.style.display='none'; } });
+document.querySelectorAll('#v1 .optpick button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#v1 .optpick button').forEach(x=>x.classList.toggle('on',x===b));
+  hoverMode=b.dataset.o; card.style.display='none'; bar.style.display='none';
+  if(hoverMode==='bar'){ const a=by('zayd'); office.querySelector('[data-id=zayd]').dispatchEvent(new MouseEvent('mouseover',{bubbles:true})); }
+});
+
+/* --- 2: team --- */
+let teamMode='org', sel='zayd';
+const paused={};
+function renderTree(){
+  const el=document.getElementById('tree');
+  const n=a=>`<div class="node ${a.id===sel?'sel':''} ${a.later?'later':''}" data-id="${a.id}"><span class="dot ${paused[a.id]?'paused':a.st}"></span>${look(...a.look)}<b>${a.name}</b><span class="r">${a.role.split(':')[0]}</span></div>`;
+  if(teamMode==='org'){
+    el.innerHTML=`<h2>Career team</h2><div class="org">
+      <div class="lvl">${n(by('rashid'))}</div>
+      <div class="lvl" style="align-items:flex-start">
+        <div style="border:3px dashed #3d6ab0;border-radius:8px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:8px">
+          ${n(by('fahd'))}
+          <div class="lvl">${['nura','basira','zayd'].map(i=>n(by(i))).join('')}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">${['hakim','nasih','hafiz'].map(i=>n(by(i)).replace('class="pp"','class="pp" style="display:none"')).join('')}</div>
+      </div>
+    </div>`;
+  } else {
+    const li=(a,cls='')=>`<div class="li ${cls} ${a.id===sel?'sel':''} ${a.later?'later':''}" data-id="${a.id}"><span class="dot ${paused[a.id]?'paused':a.st}"></span>${look(...a.look)}<b>${a.name}</b><span class="r">${a.role}</span><span class="when">${a.last.split('·')[1]??''}</span></div>`;
+    el.innerHTML=`<h2>Career team</h2><div class="list">
+      ${li(by('rashid'))}
+      <div class="indent1">${li(by('fahd'))}<div class="indent1">${['nura','basira','zayd'].map(i=>li(by(i))).join('')}</div>
+      ${['hakim','nasih','hafiz'].map(i=>li(by(i))).join('')}</div></div>`;
+  }
+  el.querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>{sel=x.dataset.id;renderTree();renderDetail();});
+}
+function renderDetail(){
+  const a=by(sel), d=document.getElementById('detail');
+  const reports=T.filter(x=>x.to===a.name);
+  d.innerHTML=`<div class="hero">${look(...a.look)}<div><b>${a.name}</b><div style="color:#3d6ab0">${a.role}</div><div class="sk">REPORTS TO ${a.to?a.to.toUpperCase():'YOU'}</div></div></div>
+   ${a.later?'<p style="color:#888">Later phase. Not created yet.</p>':`
+   <table><tr><th>Routine</th><th>When</th><th>Last</th><th>On</th></tr>
+   ${a.routines.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td><span class="tog ${paused[a.id]?'off':''}" data-p="${a.id}"></span></td></tr>`).join('')}</table>
+   ${a.id==='zayd'?`<table><tr><th>Today</th><th></th></tr>
+     <tr><td>Softdocs · AI Enablement Mgr</td><td><span class="chip">SUBMITTED</span></td></tr>
+     <tr><td>InStride · Dir AI Capability</td><td><span class="chip">SUBMITTED</span></td></tr>
+     <tr><td>NextEra · Strategic Projects</td><td><span class="chip">SUBMITTED</span></td></tr>
+     <tr><td>DMS · AI Enablement Lead</td><td><span class="chip warn">NEEDS YOU · 2 questions</span></td></tr>
+     <tr><td>Oracle · AI Program Mgr</td><td><span class="chip warn">FAILED · login wall</span></td></tr></table>
+     <div class="sk">SUBMITS TODAY 3 / 5</div>`:''}
+   ${reports.length?`<div class="sk" style="margin-top:6px">TEAM</div><div>${reports.map(r=>r.name).join(' · ')}</div>`:''}
+   <div style="display:flex;gap:8px;margin-top:12px"><span class="btn">Run now</span><span class="btn o">Report</span><span class="btn o">Message</span></div>`}`;
+  d.querySelectorAll('[data-p]').forEach(t=>t.onclick=()=>{paused[t.dataset.p]=!paused[t.dataset.p];renderTree();renderDetail();});
+}
+document.querySelectorAll('#teamopt button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#teamopt button').forEach(x=>x.classList.toggle('on',x===b));
+  teamMode=b.dataset.o; renderTree();
+});
+renderTree(); renderDetail();
+
+/* --- 3: Rashid --- */
+let digMode='sum';
+function renderDig(){
+  const r=by('rashid'), d=document.getElementById('dlg');
+  const head=`<div class="top">${look(...r.look)}<div><b>Rashid</b> <span class="sk">CAREER ORCHESTRATOR</span><div>Thu Dec 11 · plan ran 8:00</div></div></div>`;
+  const ask=`<div class="ask"><input placeholder="Ask Rashid… (e.g. have Basira look at Florida roles only)"><span class="btn">Send</span><span class="btn o">Plan again</span></div>`;
+  if(digMode==='sum'){
+    d.innerHTML=head+`
+    <div class="tiles">
+      <div class="tile"><div class="n">18</div><div class="t">found · Nura</div></div>
+      <div class="tile"><div class="n">3</div><div class="t">applied · Zayd</div></div>
+      <div class="tile y"><div class="n">1</div><div class="t">needs you</div></div>
+      <div class="tile"><div class="n">4</div><div class="t">drafts · Fahd</div></div>
+    </div>
+    <div class="chain"><span>Nura ✓</span><i>→</i><span>Basira ✓</span><i>→</i><span>Zayd ✓</span><i>→</i><span><span class="dot working"></span> Fahd</span></div>
+    <div class="items">
+      <div>⚠ DMS · AI Enablement Lead: 2 questions Zayd couldn't answer <em>open in JobPilot</em></div>
+      <div>✕ Oracle · AI Program Mgr: login wall, skipped <em>Zayd</em></div>
+      <div>✓ Softdocs, InStride, NextEra submitted <em>Zayd</em></div>
+      <div>✎ 4 outreach drafts ready (2 LinkedIn, 2 follow-ups) <em>Fahd</em></div>
+    </div>`+ask;
+  } else {
+    const ev=[['8:00','Rashid','Planned 4 tasks'],['8:00','Nura','Started job search'],['8:41','Nura','18 added to backlog, 31 skipped'],['8:42','Basira','Started shortlist'],['8:52','Basira','Picked 5 of 64 in backlog'],['8:53','Zayd','Preparing 5 applications'],['9:20','Zayd','3 submitted · 1 needs you · 1 failed'],['9:21','Fahd','Drafting outreach…']];
+    d.innerHTML=head+`<div class="feed">${ev.map(e=>`<div class="ev"><span class="tm">${e[0]}</span><b>${e[1]}</b><span>${e[2]}</span></div>`).join('')}</div>`+ask;
+  }
+}
+document.querySelectorAll('#digopt button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#digopt button').forEach(x=>x.classList.toggle('on',x===b));
+  digMode=b.dataset.o; renderDig();
+});
+renderDig();
+
+document.querySelectorAll('#switch button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#switch button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));
+  card.style.display='none';
+});
+</script>
+</body>
+</html>
