@@ -44,3 +44,18 @@ describe('outreach drafts', () => {
     expect(r.refused.map(x => x.reason)).toEqual(['That contact already has a recent draft.', 'Unknown kind “email_blast”.', 'That contact already has a recent draft.', 'Unknown contact.']);
   });
 });
+
+describe('follow-ups', () => {
+  it('reply signals need evidence; follow-ups only for due applications with no reply, one each', async () => {
+    const { checkFollowUps } = await import('@/lib/career');
+    const r = checkFollowUps({
+      updates: [{ applicationId: 'a1', signal: 'no-reply' }, { applicationId: 'a2', signal: 'interview', evidence: 'Recruiter asked for times' }, { applicationId: 'a3', signal: 'rejected' }, { applicationId: 'x', signal: 'no-reply' }, { applicationId: 'a4', signal: 'ghosted', evidence: 'x' }],
+      drafts: [{ applicationId: 'a1', title: 'Follow up', body: 'Hi' }, { applicationId: 'a1', title: 'Again', body: 'Hi' }, { applicationId: 'a2', title: 'F', body: 'Hi' }, { applicationId: 'a5', title: 'F', body: 'Hi' }],
+    }, { applied: new Set(['a1', 'a2', 'a3', 'a4', 'a5']), due: new Set(['a1', 'a2']), contacts: new Set(), max: 3 });
+    expect(r.updates.map(u => [u.applicationId, u.signal])).toEqual([['a1', 'no-reply'], ['a2', 'interview']]);
+    expect(r.drafts.map(d => d.title)).toEqual(['Follow up']);
+    expect(r.refused.map(x => x.reason)).toEqual([
+      'A reply needs evidence (what the email said).', 'Not an application that went out.', 'Unknown signal “ghosted”.',
+      'One follow-up per application per run.', 'Only applications with no reply get a follow-up.', 'Not due for a follow-up yet.']);
+  });
+});

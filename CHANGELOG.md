@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 — 2026-12-11
+- **Applied hand-off**: every application that goes out (Autopilot, or you finishing a filled tab by hand, confirmed by JobPilot from the tab) is recorded once. Basira, the backlog evaluator, is told on her next run, reports JobPilot's status for each and never picks them again.
+- **Nasih, follow-ups** (`application-followup`): reads replies from each company in Gmail (JobPilot's Apply browser), says what each means (interview, rejection, assessment, offer), notes replies on the job's timeline and lists what you should change in JobPilot; drafts a follow-up for quiet applications after 7 days (saved to JobPilot, never sent). Replies that need you show in Rashid's Today panel.
+- **Scheduled runs and the network**: the daily tick waits up to 5 minutes for the internet; a scheduled or dispatched run that fails on a network error is retried once, 3 minutes later (the 2026-12-11 08:00 plan failed with ENOTFOUND right after the Mac woke).
+
 ## 0.9.3 — 2026-12-10
 - Nura's runs also get `jobpilot-companies.tsv` (every company tracked in JobPilot with careers URL, industry, location, priority) and every `.md/.txt/.tsv/.json` file in `<store>/routines/<id>/reference/` as `reference-<name>`.
 - A benchmark can read its job description from a text file (`file`), used when it has no JobPilot record (Metro Elevator).

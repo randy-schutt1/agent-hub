@@ -59,6 +59,10 @@ export function showTime(at: Date | string, tz: string) {
 export const isQuotaError = (msg: string | undefined) =>
   /usage limit|rate.?limit|quota|insufficient_quota|exceeded your|out of credits|credit balance|too many requests|\b429\b|limit reached|try again (later|in)|resource.?exhausted/i.test(msg || '');
 
+/** Errors that mean "no network right now" (e.g. a Mac just woken from sleep): worth one retry a few minutes later. */
+export const isNetworkError = (msg: string | undefined) =>
+  /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|can.t reach the api|getaddrinfo|socket hang up|fetch failed|network (error|is unreachable)|stream disconnected/i.test(msg || '');
+
 export type PromptInput = {
   agentName: string; brief: string; runLabel: string; trigger: 'manual' | 'schedule' | 'fallback' | 'dispatch';
   window: Window; tz: string; today: string; contextDir: string; files: { name: string; about: string }[];

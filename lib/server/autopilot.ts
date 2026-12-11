@@ -36,7 +36,7 @@ export async function ensureJobPilot(): Promise<void> {
   throw new Error(`JobPilot didn’t come up at ${jobpilotLocal()} within 3 minutes (log: ${path.join(storeDir(), 'team', 'jobpilot.log')}).`);
 }
 
-async function call<T>(op: 'apply' | 'submit' | 'status', ids?: string[]): Promise<T> {
+async function call<T>(op: 'apply' | 'submit' | 'status' | 'confirm', ids?: string[]): Promise<T> {
   const r = await fetch(`${jobpilotLocal()}/api/agent/autopilot`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-hub': '1' },
     body: JSON.stringify({ op, ...(ids ? { ids } : {}) }),
@@ -51,3 +51,19 @@ async function call<T>(op: 'apply' | 'submit' | 'status', ids?: string[]): Promi
 
 export const autopilotApply = (ids: string[]) => call<{ reports: ApplyReport[]; warnings: string[] }>('apply', ids);
 export const autopilotSubmit = (ids: string[]) => call<{ results: SubmitResult[] }>('submit', ids);
+
+export type ConfirmResult = { applicationId: string; outcome: 'submitted' | 'open' | 'no-tab' | string; detail: string };
+/** Jobs Randy finished by hand in a filled tab: JobPilot moves the confirmed ones to Applied. */
+export const autopilotConfirm = (ids: string[]) => call<{ results: ConfirmResult[] }>('confirm', ids);
+
+/**
+ * Gmail search in JobPilot's Apply browser (read-only; that browser must be signed in to Gmail).
+ * Null when Gmail isn't signed in there or JobPilot can't be reached.
+ */
+export async function gmailSearch(q: string): Promise<string[] | null> {
+  try {
+    const r = await fetch(`${jobpilotLocal()}/api/autopilot/inbox?q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(60e3) });
+    const j = await r.json() as { signedIn?: boolean; rows?: string[] };
+    return r.ok && j.signedIn ? (j.rows ?? []) : null;
+  } catch { return null; }
+}

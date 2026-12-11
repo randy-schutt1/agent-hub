@@ -13,6 +13,7 @@ export type TeamData = {
   inbox: { at: string; agentName: string; routineName?: string; status: 'done' | 'failed'; summary: string }[];
   shortlist: ShortItem[];
   caps: { id: string; agentId: string; cap: number; submit: boolean; submittedToday: number }[];
+  replies: { applicationId: string; company: string; title: string; signal: string; evidence: string; action: string }[];
 };
 
 export const H = { 'content-type': 'application/json', 'x-agent-hub': '1' };
