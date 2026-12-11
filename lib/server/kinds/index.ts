@@ -2,10 +2,18 @@ import 'server-only';
 import type { Routine, RoutineKindName } from '../routine-store';
 import type { Kind } from './types';
 import { leadsKind } from './jobpilot-leads';
+import { curateKind } from './jobpilot-curate';
+import { applyKind } from './jobpilot-apply';
+import { outreachKind } from './outreach-drafts';
+import { planKind } from './orchestrator-plan';
 
 // Every routine kind Agent Hub can run. A routine's `kind` picks its handler here.
-const KIND: Partial<Record<RoutineKindName, Kind<never>>> = {
+const KIND: Record<RoutineKindName, Kind<never>> = {
   'jobpilot-leads': leadsKind as Kind<never>,
+  'jobpilot-curate': curateKind as Kind<never>,
+  'jobpilot-apply': applyKind as Kind<never>,
+  'outreach-drafts': outreachKind as Kind<never>,
+  'orchestrator-plan': planKind as Kind<never>,
 };
 
 export function kindOf<R extends Routine>(rt: R): Kind<R> {

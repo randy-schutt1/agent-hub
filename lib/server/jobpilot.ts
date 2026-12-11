@@ -94,3 +94,53 @@ export async function readBack(ids: string[]): Promise<AppRow[]> {
   if (!ids.length) return [];
   return request<AppRow[]>('GET', `applications?select=id,job_title,job_url,status,source,date_found,location,salary_range,remote_type,notes&user_id=eq.${JOBPILOT_USER}&id=in.(${ids.map(encodeURIComponent).join(',')})`);
 }
+
+/* ---------- for the career team (curator, applier, outreach): still GET and POST only ---------- */
+
+export type BacklogRow = { id: string; company_id: string; company: string; job_title: string; job_url: string | null; status: string; source: string | null; date_found: string | null;
+  location: string | null; salary_range: string | null; remote_type: string | null; notes: string | null; job_description: string | null };
+
+/** Every record in one status (default Saved: the backlog the curator picks from), with its company name. */
+export async function byStatus(status = 'Saved'): Promise<BacklogRow[]> {
+  const u = `user_id=eq.${JOBPILOT_USER}`;
+  const [apps, companies] = await Promise.all([
+    all<Omit<BacklogRow, 'company'>>(`applications?select=id,company_id,job_title,job_url,status,source,date_found,location,salary_range,remote_type,notes,job_description&${u}&status=eq.${encodeURIComponent(status)}&order=id`),
+    all<{ id: string; name: string }>(`companies?select=id,name&${u}&order=id`),
+  ]);
+  const name = new Map(companies.map(c => [c.id, c.name]));
+  return apps.map(a => ({ ...a, company: name.get(a.company_id) ?? '' }));
+}
+
+/** Records by id (any status), for re-checking a shortlist before acting on it. */
+export async function recordsById(ids: string[]): Promise<{ id: string; status: string; job_title: string; company_id: string }[]> {
+  if (!ids.length) return [];
+  return request('GET', `applications?select=id,status,job_title,company_id&user_id=eq.${JOBPILOT_USER}&id=in.(${ids.map(encodeURIComponent).join(',')})`);
+}
+
+/** A note on a record's timeline (e.g. "Shortlisted for applying by Basira"). Adds a line; changes nothing. */
+export async function addTimelineNote(applicationId: string, companyId: string | null, title: string, body: string) {
+  await request('POST', 'timeline_entries', {
+    user_id: JOBPILOT_USER, application_id: applicationId, kind: 'note', body, event_type: 'agent_note', title, description: body,
+    event_date: new Date().toISOString().slice(0, 10), source: 'application', related_company_id: companyId, occurred_at: new Date().toISOString(),
+  });
+}
+
+export type ContactRow = { id: string; company_id: string | null; name: string; role: string | null; contact_type: string | null; relationship_status: string | null;
+  last_contacted_at: string | null; next_follow_up_at: string | null; notes: string | null; linkedin_url: string | null };
+export async function contacts(): Promise<ContactRow[]> {
+  return all<ContactRow>(`contacts?select=id,company_id,name,role,contact_type,relationship_status,last_contacted_at,next_follow_up_at,notes,linkedin_url&user_id=eq.${JOBPILOT_USER}&order=id`);
+}
+export async function companyNames(): Promise<Map<string, string>> {
+  return new Map((await all<{ id: string; name: string }>(`companies?select=id,name&user_id=eq.${JOBPILOT_USER}&order=id`)).map(c => [c.id, c.name]));
+}
+
+export const DRAFT_KINDS = ['networking_message', 'linkedin_message', 'follow_up_email'] as const;
+export type DraftKind = typeof DRAFT_KINDS[number];
+/** Save a draft message in JobPilot's Materials (generated_artifacts). It is only a draft: nothing is sent. */
+export async function createDraft(d: { kind: DraftKind; title: string; body: string; applicationId?: string | null; companyId?: string | null; model?: string | null; by: string }) {
+  const [row] = await request<{ id: string }[]>('POST', 'generated_artifacts', {
+    user_id: JOBPILOT_USER, kind: d.kind, title: d.title, body: d.body, application_id: d.applicationId ?? null, company_id: d.companyId ?? null,
+    model: d.model ?? null, prompt_version: `agent-hub:${d.by}`,
+  }, { Prefer: 'return=representation' });
+  return row;
+}

@@ -60,7 +60,7 @@ export const isQuotaError = (msg: string | undefined) =>
   /usage limit|rate.?limit|quota|insufficient_quota|exceeded your|out of credits|credit balance|too many requests|\b429\b|limit reached|try again (later|in)|resource.?exhausted/i.test(msg || '');
 
 export type PromptInput = {
-  agentName: string; brief: string; runLabel: string; trigger: 'manual' | 'schedule' | 'fallback';
+  agentName: string; brief: string; runLabel: string; trigger: 'manual' | 'schedule' | 'fallback' | 'dispatch';
   window: Window; tz: string; today: string; contextDir: string; files: { name: string; about: string }[];
   maxLeads: number; payTarget: number; payTargetHourly?: number;
 };

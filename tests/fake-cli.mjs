@@ -4,7 +4,9 @@
 //                     modelUsage naming the --model it was given (or FAKE_RAN_MODEL: a different model ran)
 //   fail            – prints garbage and exits 1
 //   model-rejected  – Claude-style error result for the requested model
-// FAKE_ANSWER_FILE, when set, is the result text. FAKE_ARGS_FILE, when set, receives the argv as JSON.
+// FAKE_ANSWER_FILE, when set, is the result text. FAKE_ANSWER_DIR, when set, picks <dir>/<Name>.md for a prompt
+// that starts "You are <Name>" (or <dir>/message.md for "Message from <Lead> …").
+// FAKE_ARGS_FILE, when set, receives the argv as JSON.
 import fs from 'node:fs';
 const args = process.argv.slice(2);
 if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(process.env.FAKE_ARGS_FILE, JSON.stringify(args));
@@ -19,7 +21,16 @@ if (mode === 'model-rejected') {
   process.exit(1);
 }
 const ran = process.env.FAKE_RAN_MODEL || model;
+function answerText() {
+  const dir = process.env.FAKE_ANSWER_DIR;
+  if (dir) {
+    const who = /^You are (\w+)/.exec(prompt)?.[1] ?? (/^Message from /.test(prompt) ? 'message' : null);
+    const f = who && `${dir}/${who}.md`;
+    if (f && fs.existsSync(f)) return fs.readFileSync(f, 'utf8');
+  }
+  return process.env.FAKE_ANSWER_FILE ? fs.readFileSync(process.env.FAKE_ANSWER_FILE, 'utf8') : `ok:${prompt}`;
+}
 setTimeout(() => {
-  process.stdout.write(JSON.stringify({ is_error: false, result: process.env.FAKE_ANSWER_FILE ? fs.readFileSync(process.env.FAKE_ANSWER_FILE, 'utf8') : `ok:${prompt}`, session_id: resume || `new-${prompt}`,
+  process.stdout.write(JSON.stringify({ is_error: false, result: answerText(), session_id: resume || `new-${prompt}`,
     modelUsage: { [ran]: { outputTokens: 120 }, 'claude-haiku-helper': { outputTokens: 3 } } }) + '\n');
 }, 10 + Math.floor(Math.random() * 190));

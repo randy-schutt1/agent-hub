@@ -21,7 +21,7 @@ export * from './routine-store';
 // CLI fallback, the failure path, the report, ledger runs, and lastSuccessAt (moved only on success).
 
 export type RunOptions = {
-  provider?: Provider; model?: string; trigger?: 'manual' | 'schedule' | 'fallback'; attempt?: number; fallbackFrom?: string;
+  provider?: Provider; model?: string; trigger?: 'manual' | 'schedule' | 'fallback' | 'dispatch'; attempt?: number; fallbackFrom?: string;
   /** a note for this run only, from the lead who dispatched it */
   input?: string;
   /** set when a team lead's plan started this run */
@@ -54,11 +54,11 @@ export async function runRoutine(id: string, o: RunOptions = {}): Promise<Run> {
   await fsp.mkdir(contextDir, { recursive: true });
   const files: ContextFile[] = [];
   const write = async (name: string, data: string, about: string) => { await fsp.writeFile(path.join(contextDir, name), data); files.push({ name, about }); };
-  await kind.prepare(rt, contextDir, write, files);
+  const prep = await kind.prepare(rt, contextDir, write, files);
   const brief = await fsp.readFile(path.join(routineDir(id), 'brief.md'), 'utf8').catch(() => '');
   if (!brief.trim()) throw new RoutineError(`The standing brief is missing (${path.join(routineDir(id), 'brief.md')}).`);
   const trigger = o.trigger ?? 'manual';
-  let text = kind.prompt(rt, { agentName: agent.name, brief, runLabel: `${rt.name}, ${ctxId}`, trigger, window, tz, today, contextDir, files });
+  let text = kind.prompt(rt, { agentName: agent.name, brief, runLabel: `${rt.name}, ${ctxId}`, trigger, window, tz, today, contextDir, files, extra: prep ? prep.extra : undefined });
   if (o.input?.trim()) text += `\n\n## Note for this run from ${o.dispatch?.byName ?? 'your lead'}\nFollow it within your standing brief's limits:\n${o.input.trim()}`;
   const m = await modelFields(prov, o.model, agent.models);
   const run = await startRun({
