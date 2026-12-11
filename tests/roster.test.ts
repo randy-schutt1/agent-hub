@@ -34,6 +34,21 @@ describe('roster operations', () => {
     expect((await updateAgent(q.id, { specialty: 'Research' })).specialty).toBe('Research');
   });
 
+  it('a role and a lead: no loops, no retired lead, reports move up when their lead retires', async () => {
+    const { createAgent, updateAgent, retireAgent, readRoster } = await mod();
+    const r = await createAgent({ name: 'Rashid', role: '  Career   orchestrator ' });
+    const f = await createAgent({ name: 'Fahd', reportsTo: r.id });
+    const z = await createAgent({ name: 'Zayd', reportsTo: f.id, role: 'Application specialist' });
+    expect(r.role).toBe('Career orchestrator');
+    await expect(updateAgent(r.id, { reportsTo: z.id })).rejects.toThrow(/loop/);
+    await expect(updateAgent(z.id, { reportsTo: z.id })).rejects.toThrow(/loop/);
+    await expect(updateAgent(z.id, { reportsTo: 'nobody' })).rejects.toThrow(/active agent/);
+    await retireAgent(f.id);
+    expect((await readRoster()).agents.find(a => a.id === z.id)!.reportsTo).toBe(r.id);
+    expect((await updateAgent(z.id, { reportsTo: '', role: '' })).reportsTo).toBeUndefined();
+    expect((await readRoster()).agents.find(a => a.id === z.id)!.role).toBeUndefined();
+  });
+
   it('one agent works several projects; never twice in the same building', async () => {
     const { createAgent, reserveAssignment, readRoster } = await mod();
     const q = await createAgent({ name: 'Quinn', provider: 'claude' });

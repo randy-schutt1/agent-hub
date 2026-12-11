@@ -60,7 +60,7 @@ export const isQuotaError = (msg: string | undefined) =>
   /usage limit|rate.?limit|quota|insufficient_quota|exceeded your|out of credits|credit balance|too many requests|\b429\b|limit reached|try again (later|in)|resource.?exhausted/i.test(msg || '');
 
 export type PromptInput = {
-  agentName: string; brief: string; runLabel: string; trigger: 'manual' | 'schedule' | 'fallback';
+  agentName: string; brief: string; runLabel: string; trigger: 'manual' | 'schedule' | 'fallback' | 'dispatch';
   window: Window; tz: string; today: string; contextDir: string; files: { name: string; about: string }[];
   maxLeads: number; payTarget: number; payTargetHourly?: number;
 };
@@ -79,17 +79,16 @@ ${p.brief.trim()}
 - Search window: ${from} → ${to} (${p.window.basis === 'first' ? `first successful run: ${p.window.from.slice(0, 10)} onward` : 'since the last successful search, with a 24-hour overlap'}). Postings dated before the window are out of scope.
 - Read-only inputs, in ${p.contextDir}:
 ${p.files.map(f => `  - ${f.name}: ${f.about}`).join('\n')}
-- You cannot change anything: no file edits, no JobPilot writes, no applications, no contact with employers. Agent Hub saves your leads to JobPilot after you finish, create-only, as new "Saved" records (JobPilot's state before application prep). It checks duplicates again against live JobPilot and appends the record IDs to your report. If you could not read the JobPilot snapshot, say so; Agent Hub will hold the leads instead of saving them.
+- You only find jobs and report them; another agent (the curator) decides what gets applied to. You cannot change anything: no file edits, no JobPilot writes, no applications, no contact with employers. Agent Hub saves your leads to JobPilot after you finish, create-only, as new "Saved" records (JobPilot's state before application prep). It checks duplicates again against live JobPilot and appends the record IDs to your report. If you could not read the JobPilot snapshot, say so; Agent Hub will hold the leads instead of saving them.
 - Verify every opening on the employer's career site or official application portal (Greenhouse, Lever, Ashby, Workday and similar count). Job boards are for discovery only. Never use LinkedIn.
 
 ## Your answer
-1. A short markdown report: counts (found, skipped with reasons, held with reasons), ranked leads with links, up to two picks for Zayd to prepare first with the résumé angle for each (nothing advances without Randy's decision), tools you used, and checks you could not complete.
+1. A short markdown report: counts (found, skipped with reasons, held with reasons), ranked leads with links, tools you used, and checks you could not complete.
 2. Then, last, one fenced \`\`\`json block exactly in this shape (at most ${p.maxLeads} leads, best first; [] when none qualify):
 \`\`\`
 {"leads":[{"rank":1,"employer":"","title":"","reqId":"or null","url":"direct employer or ATS URL","postedDate":"YYYY-MM-DD or Undisclosed","dateFound":"${p.today}","location":"","workArrangement":"remote | hybrid | on-site","employmentType":"full-time | contract (length) | contract-to-hire (months to conversion)","basePay":"as posted (annual or hourly), or Undisclosed","baseMax":null,"totalComp":null,"benchmark":"Kong | Metro Elevator | ISO New England","reasons":["specific reason 1","specific reason 2"],"gap":"biggest gap or open question","matchStrength":"strong | good | stretch","availabilityConfirmed":true,"verifiedAt":"ISO time you checked","verification":"what the employer page showed","changeNote":null}],
  "skipped":[{"employer":"","title":"","url":"","reason":""}],
  "held":[{"employer":"","title":"","url":"","reason":""}],
- "zaydPicks":[{"rank":1,"resumeAngle":""}],
  "toolsUsed":[""],"checksNotCompleted":[""]}
 \`\`\`
 baseMax is the top of the posted base range (annual dollars, or the hourly rate for hourly pay) as a number, or null. Pay minimum: $${p.payTarget.toLocaleString('en-US')}/year base${p.payTargetHourly ? ` or $${p.payTargetHourly}/hour` : ''}; Agent Hub skips postings whose range tops out below it (Undisclosed pay is kept). Keep base pay and total compensation separate.`;

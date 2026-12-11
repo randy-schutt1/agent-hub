@@ -3,9 +3,12 @@ import { listAgents } from '@/lib/server/sessions';
 import { startRun } from '@/lib/server/runs';
 import { ownerOf, readRoster } from '@/lib/server/roster';
 import { ModelError, modelFields } from '@/lib/server/modelpick';
+import { leadMessageExtras } from '@/lib/server/team';
+import { ensureWatcher } from '@/lib/server/routines';
 
 // Send a message to an existing session: resumes it headless with the CLI that owns it.
 // Model for this run: { model } if chosen, else the roster agent's default for that CLI, else Agent Hub's.
+// A message to a team lead carries its team and the dispatch contract; its reply may hand out work (team.ts).
 export async function POST(req: Request) {
   const blocked = guard(req, true); if (blocked) return blocked;
   const { agentId, text, model } = await req.json().catch(() => ({}));
@@ -17,7 +20,10 @@ export async function POST(req: Request) {
   try {
     const owner = ownerOf(await readRoster(), agent.id);
     const m = await modelFields(agent.kind, model, owner?.models);
-    const run = await startRun({ kind: 'message', agent: agent.kind, buildingId: agent.buildingId, cwd: agent.cwd, sessionId: agent.sessionId, agentId: agent.id, text: String(text), ...m });
+    const lead = await leadMessageExtras(owner);
+    const run = await startRun({ kind: 'message', agent: agent.kind, buildingId: agent.buildingId, cwd: agent.cwd, sessionId: agent.sessionId, agentId: agent.id, text: String(text) + lead.footer, ...m,
+      ...(lead.expectsDispatch ? { expectsDispatch: true, rosterAgentId: owner!.id } : {}) });
+    if (lead.expectsDispatch) ensureWatcher();
     return Response.json({ run });
   } catch (e) { return Response.json({ error: (e as Error).message }, { status: e instanceof ModelError ? 400 : 500 }); }
 }

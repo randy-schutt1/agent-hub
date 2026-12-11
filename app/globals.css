@@ -128,3 +128,64 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 #roster .defaults b{font-family:var(--font-pixel);font-size:10px;color:#3d6ab0}
 #roster .defaults .dm{display:flex;gap:8px;align-items:center;font-size:19px;margin:4px 0}
 #roster .lbl{font-size:19px;white-space:nowrap}
+/* career team: hover card (mockup 1 A) */
+.dot.paused{background:#fff;border-style:dashed}
+#hov{position:fixed;z-index:12;width:260px;padding:8px 10px;font-size:19px;line-height:1.05;color:#404050;pointer-events:none;display:none;background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35)}
+#hov.on{display:block}
+#hov b{font-family:var(--font-pixel);font-size:13px;color:#2a2a3a}
+#hov .role{color:#3d6ab0;font-size:20px;margin:2px 0 4px}
+#hov .row{display:flex;justify-content:space-between;gap:8px}
+#hov .row span:first-child{color:#888;white-space:nowrap}
+#hov .row span:last-child{text-align:right}
+/* roster tabs + Team view (mockup 2 A) */
+#roster .tabs{position:absolute;top:-31px;left:14px;display:flex;gap:4px}
+#roster .tabs button{font-family:var(--font-pixel);font-size:11px;background:#d8d8d0;border:3px solid #4a5a78;border-bottom:0;border-radius:6px 6px 0 0;padding:4px 12px;color:#404050}
+#roster .tabs button.on{background:#f8f8f0}
+#roster .teamerr{position:absolute;left:16px;right:16px;bottom:10px;z-index:2}
+#roster .hero .role{color:#3d6ab0}
+#roster .hero p.sk{font-size:10px;margin-top:4px}
+#roster .teamview{display:flex;flex:1;min-width:0}
+#roster .teamview .tree{flex:1.25;padding:14px;overflow:auto;border-right:3px dashed #c8c8c0}
+#roster .teamview .detail{flex:1;padding:14px 18px;overflow:auto;font-size:21px}
+#roster .org{display:flex;flex-direction:column;align-items:center;gap:14px}
+#roster .rootcol,#roster .group{display:flex;flex-direction:column;align-items:center;gap:10px}
+#roster .group{border:3px dashed #3d6ab0;border-radius:8px;padding:6px}
+#roster .lvl{display:flex;gap:10px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+#roster .node{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px;border:3px solid #2a2a3a;border-radius:6px;background:#fff;cursor:pointer;min-width:84px;max-width:110px;position:relative;font-size:19px}
+#roster .node.sel{background:#dfe8f8;border-color:#3d6ab0}
+#roster .node b{font-family:var(--font-pixel);font-size:11px}
+#roster .node .r{font-size:16px;color:#888;text-align:center;line-height:.95}
+#roster .node .dot{position:absolute;top:5px;right:5px}
+#roster .sk,#teamtoday .sk{font-family:var(--font-pixel);font-size:10px;color:#888}
+#roster .tog{display:inline-flex;width:38px;height:20px;border:3px solid #2a2a3a;border-radius:999px;background:#46e094;position:relative;cursor:pointer;vertical-align:middle}
+#roster .tog:after{content:"";position:absolute;top:1px;left:19px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #2a2a3a;transition:left .1s}
+#roster .tog.off{background:#d0d0c8}#roster .tog.off:after{left:1px}
+#roster .chip{font-family:var(--font-pixel);font-size:9px;border:2px solid #2a2a3a;border-radius:4px;padding:0 4px;background:#fff;white-space:nowrap}
+#roster .chip.warn{background:#ffe9a8}
+/* talking to a team lead (mockup 3 A) */
+#teamtoday{position:fixed;inset:0;background:rgba(10,14,30,.45);display:grid;place-items:center;z-index:30;color:#404050}
+#teamtoday .box{position:relative;width:min(820px,94vw);max-height:84vh;overflow:auto;padding:14px 18px;font-size:22px;background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35)}
+#teamtoday .top{display:flex;gap:14px;align-items:center;margin-bottom:8px}
+#teamtoday .top b{font-family:var(--font-pixel);font-size:16px;color:#2a2a3a}
+#teamtoday .pp.big{transform:scale(1.4);margin:0 16px 20px 0}
+#teamtoday .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 10px}
+#teamtoday .tile{border:3px solid #2a2a3a;border-radius:6px;padding:4px 8px;background:#fff}
+#teamtoday .tile .n{font-family:var(--font-pixel);font-size:22px;color:#2a2a3a}
+#teamtoday .tile .t{font-size:18px;color:#888}
+#teamtoday .tile.y{background:#fff6d0}
+#teamtoday .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:19px;margin:4px 0 10px}
+#teamtoday .chain i{font-style:normal;color:#888;margin-right:6px}
+#teamtoday .chain .st{border:2px solid #2a2a3a;border-radius:4px;padding:0 6px;background:#fff}
+#teamtoday .chain .st.failed,#teamtoday .chain .st.dropped{background:#ffe0e0}
+#teamtoday .chain .st.started{background:#e3f8ec}
+#teamtoday .items{font-size:20px}
+#teamtoday .items div{padding:3px 0;border-top:2px solid #e6e6de;display:flex;gap:8px;align-items:baseline}
+#teamtoday .items em{font-style:normal;color:#888;font-size:18px;margin-left:auto;white-space:nowrap}
+#teamtoday .items .empty{color:#888}
+#teamtoday .note{font-size:19px;color:#3d6ab0;margin-top:8px}
+#teamtoday .ask{display:flex;gap:8px;margin-top:10px}
+#teamtoday .ask input{flex:1;font:inherit;font-size:20px;border:3px solid #2a2a3a;border-radius:6px;padding:2px 8px;background:#fff;user-select:text}
+#teamtoday .btn{font-family:var(--font-pixel);font-size:11px;background:#ffd23f;border:3px solid #2a2a3a;border-radius:6px;padding:2px 10px;box-shadow:0 3px 0 #2a2a3a}
+#teamtoday .btn.o{background:#fff}#teamtoday .btn:disabled{opacity:.5}
+#teamtoday .foot{display:flex;gap:14px;justify-content:flex-end;margin-top:10px}
+#teamtoday .foot button{font-family:var(--font-pixel);font-size:10px;color:#3d6ab0;text-decoration:underline}

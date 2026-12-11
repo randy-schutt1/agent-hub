@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — 2026-12-10
+- **Career team**: agents have a role and a lead (`reportsTo`). A lead hands out work with a JSON block at the end of a planning run or of a reply; Agent Hub checks every task in code (own team only, that agent's routines, not paused, ordered with `after`, limits) and starts only what passes. Plans, an inbox of finished work and a daily digest live in `~/.agent-hub/team/`.
+- Routines are now split by kind (`lib/server/kinds/`): `jobpilot-leads` (unchanged), and new `orchestrator-plan` (Rashid), `jobpilot-curate` (Basira shortlists from the Saved backlog), `jobpilot-apply` (Zayd applies through JobPilot Autopilot and submits only what Autopilot reports ready, within a daily cap; can be prepare-only), `outreach-drafts` (Fahd saves drafts to JobPilot Materials; nothing is sent). Routines can be paused.
+- Nura only finds jobs: her prompt no longer asks for picks for Zayd.
+- UI: hover card on agents (role, lead, last run); Roster Book **Team** tab (org chart, pause switch, the applier's day); talking to a lead opens **Today** (numbers, plan chain, what needs you, ask box). Role and Reports-to fields in the agent form.
+
 ## 0.8.1 — 2026-12-10
 - Routines: pay minimum can be annual base or hourly (`payTarget`, `payTargetHourly`). Leads whose posted range tops out below it are skipped (were only flagged); Undisclosed pay is kept.
 - Leads carry an employment type (full-time, contract with length, contract-to-hire with months to conversion), saved in the JobPilot notes.

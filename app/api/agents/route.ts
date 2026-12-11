@@ -4,6 +4,7 @@ import { listRuns } from '@/lib/server/runs';
 import { bindAssignments, decorate, withRoster } from '@/lib/server/roster';
 import { deployableBuildings } from '@/lib/server/buildings';
 import { ensureWatcher } from '@/lib/server/routines';
+import { teamOverview } from '@/lib/server/team';
 
 export async function GET(req: Request) {
   const blocked = guard(req); if (blocked) return blocked;
@@ -17,6 +18,8 @@ export async function GET(req: Request) {
     // what the Guild Hall line-up needs: who, their specialty/look/CLI, and where they already work
     roster: roster.agents.filter(a => !a.retiredAt).map(a => ({ id: a.id, name: a.name, specialty: a.specialty || '', provider: a.provider, look: a.look, models: a.models || {}, on: a.assignments.filter(s => !s.endedAt).map(s => s.buildingId) })),
     deployable: deployableBuildings(),
+    // the hover card: each team member's role, lead and last routine run
+    team: (await teamOverview()).members,
     at: new Date().toISOString(),
   });
 }

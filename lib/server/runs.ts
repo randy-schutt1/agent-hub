@@ -31,15 +31,25 @@ export type Run = {
   rosterAgentId?: string; assignmentId?: string;
   /** research runs may search and read the web and read files, and can change nothing (per-CLI flags in `command`) */
   tools?: 'research';
+  /** a message to a team lead: when it ends with a dispatch JSON block, Agent Hub starts those tasks (team.ts) */
+  expectsDispatch?: boolean;
+  /** set once team.ts has looked at this run (its dispatch block, or a task it belonged to) */
+  teamChecked?: boolean;
   /** a routine run (e.g. Nura's daily job search): its inputs, and what Agent Hub did with the answer */
   routine?: RoutineRunInfo;
 };
 export type RoutineRunInfo = {
-  id: string; trigger: 'manual' | 'schedule' | 'fallback'; attempt: number; contextDir: string;
+  id: string; trigger: 'manual' | 'schedule' | 'fallback' | 'dispatch'; attempt: number; contextDir: string;
   window: { from: string; to: string; basis: 'first' | 'since-last-success' };
   /** set once Agent Hub has handled the finished run (saved leads, wrote the report) */
   processed?: 'claimed' | 'done'; outcome?: 'success' | 'held' | 'failed';
-  reportFile?: string; counts?: { added: number; skipped: number; held: number }; note?: string; fallbackRunId?: string;
+  reportFile?: string; counts?: Record<string, number>; note?: string; fallbackRunId?: string;
+  /** one line for the team inbox and the Roster Book, e.g. "3 submitted, 1 needs you" */
+  summary?: string;
+  /** a note for this run only, from the lead who dispatched it */
+  input?: string;
+  /** set when a team lead's plan started this run: which plan, which task, and who sent it */
+  dispatch?: { planId: string; task: number; by: string; byName: string };
 };
 export type NewRun = Omit<Run, 'id' | 'startedAt' | 'status' | 'pid'>;
 
