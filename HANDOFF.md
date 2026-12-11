@@ -2,7 +2,7 @@
 
 ## Where things stand (2026-12-11, v0.10.0): Zayd rules, applied hand-off, follow-ups
 - **JobPilot (PR #12, merged; checkout `fix/applied-date-on-status-change` fast-forwarded to it, not pushed)**:
-  - **Salary**: the posting's top above `salaryMinimum` → top − $10K (range top − $15K / top − $5K), never below the minimum. The answer bank `salaryMinimum` was raised $125,000 → $140,000 (local `data/answer-bank.json`).
+  - **Salary**: the posting's top above `salaryMinimum` → top − $10K (range top − $15K / top − $5K), never below the minimum. The answer bank `salaryMinimum` was raised $125,000 → $140,000, and `targetSalaryRange` set to "$140,000+" (was "$130,000 - $140,000") (local `data/answer-bank.json`).
   - **Pending list**: every field left for Randy goes to the answer bank's pending list.
   - **Workday sign-in**: account per employer site; password in the macOS Keychain ("JobPilot Workday"); sheet without passwords at `~/Documents/JobPilot/Workday Accounts.csv`.
   - **`confirm` op**: a job finished by hand in a filled tab moves to Applied.
@@ -78,7 +78,6 @@
 ## External blockers
 - **Gmail isn't signed in in JobPilot's Apply browser.** Nasih can't read replies, and Workday sites that confirm accounts by email will stop for Randy. Fix: in JobPilot's Apply browser (the Chrome window Autopilot opens), sign in to Gmail once with the account in the answer bank (`email`). Verify: `curl -s "http://127.0.0.1:3004/api/autopilot/inbox?q=newer_than:1d"` returns `"signedIn":true`.
 - **Codex usage limit until Dec 17, 8:50 AM.** Nura, Basira and Zayd start on Codex. Dispatched/scheduled runs fall back to Claude on the quota error; runs started by hand need "Run now → Claude". Nothing to do; verify after Dec 17 that runs start on Codex again.
-- **Answer bank `targetSalaryRange` still reads "$130,000 - $140,000"** (below the new $140K floor). Randy to decide; edit in JobPilot → Autopilot → Answer bank.
 - (Resolved 2026-12-10 22:40 ET) JobPilot's checkout (`fix/applied-date-on-status-change`) was fast-forwarded to `main` (0 own commits; 3 new from main incl. the route; not pushed; its uncommitted `.claude/` edits and untracked HANDOFF.md untouched). JobPilot lint + 345 tests pass; started with `./start.sh` on 127.0.0.1:3004; `status` op → `{"ok":true}`, no header → 403.
 - **Turning on Zayd's submitting** (after one good prepare-only report): set `submit: true` on `zayd-apply` (`POST /api/routines {op:'save', routine:{…, submit:true}}`, or edit `~/.agent-hub/routines.json`).
 - **Gemini fallback for Nura needs `GEMINI_API_KEY`** (same steps as below). Until then a fallback chain stops after Claude. Antigravity is deliberately not a fallback: its CLI's plan mode refuses to read files and its default mode runs shell commands without asking (tested 2026-12-10), so it can't run read-only. Verify after adding the key: Roster Book → Nura → Run now → Gemini.
