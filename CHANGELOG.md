@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.1 — 2026-12-11
+- The routine watcher always runs the latest code: after `next dev` reloaded, a watcher started before the reload kept running old code, and the first Scout job's transcriptions waited until it stopped.
+
 ## 0.11.0 — 2026-12-11
 - **Dawah Scout** (`dawah-scout`, building **Haitian Dawah** in Taqwa): the Haitian dawah curriculum's research Scout. One job is two runs on one conversation:
   - Gemini searches for Haitian sermons through the Antigravity CLI in plan mode and its sandbox (web search only, no files, no shell; your Google sign-in, no API key).

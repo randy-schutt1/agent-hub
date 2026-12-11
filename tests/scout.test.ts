@@ -96,3 +96,18 @@ describe('checking the excerpt answer', () => {
     expect(r.sources[1]).toMatchObject({ reviewed: 'not-reviewed', transcript: 'none', notes: 'over the limit' });
   });
 });
+
+describe('the routine watcher', () => {
+  it('always runs the latest code after a reload', async () => {
+    const { vi } = await import('vitest');
+    const g = globalThis as { __agentHubRoutineWatch?: ReturnType<typeof setInterval>; __agentHubWatchTick?: () => Promise<void> };
+    const stale = setInterval(() => {}, 1e9);
+    g.__agentHubRoutineWatch = stale; g.__agentHubWatchTick = async () => { throw new Error('old code'); };
+    vi.resetModules();
+    const { ensureWatcher } = await import('@/lib/server/routines');
+    ensureWatcher(); // the interval already exists (started before the "reload"); its tick must now be the new code
+    expect(g.__agentHubRoutineWatch).toBe(stale);
+    expect(g.__agentHubWatchTick!.name).toBe('watchTick');
+    clearInterval(stale); g.__agentHubRoutineWatch = undefined;
+  });
+});
