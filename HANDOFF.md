@@ -1,5 +1,21 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-11, v0.11.1): Dawah Scout (Rahhal)
+- **Rahhal** `62b61374` (roster, Antigravity): Scout of the Haitian dawah curriculum.
+  - Assignment `496749f1` in the new **Haitian Dawah** building (Taqwa → `~/projects/writing/haitian-dawah-curriculum`). His persona run answered in character and changed no files.
+  - Routine `rahhal-scout` (kind `dawah-scout`): model `gemini-4-neon-high`, 20 candidates, 2 per pastor, 6 transcriptions of ≤90 min, 3 excerpts per source. Not scheduled; Run now only. Run brief at `~/.agent-hub/routines/rahhal-scout/brief.md`.
+- **First live job**: search run `789db959`, job `a79e0960`.
+  - Gemini proposed 20 candidates; 17 opened as real recordings. 2 had usable French auto-captions; 6 Kreyòl sermons were queued for transcription; 9 were skipped (limit, length, or French without captions).
+  - The first transcript (6 min sermon) took 8.5 min on MPS (≈1.4× the recording). It is readable but noisy (e.g. "bonondye" for "Bondye").
+  - The rest were still transcribing at handoff. Expected ~5 h for ~3.4 h of audio, then the excerpt run starts on its own and writes `research/inbox/<date>-scout-<run>.json/.md` in the curriculum folder.
+- **Found live and fixed (v0.11.1)**: after `next dev` reloaded, the old watcher interval kept running pre-reload code, so the job's transcriptions sat queued until it stopped. The interval now calls the latest tick.
+- **Verified live**:
+  - Antigravity in `--mode plan --sandbox` offers only `search_web` and refuses shell; it said so rather than inventing URLs.
+  - Its links are Google grounding redirects that resolve to real YouTube watch URLs.
+  - A Kreyòl sermon's only original YouTube caption track was auto-English, and its "ht" track a machine translation of that.
+- **Not verified live yet**: the excerpt run and the quote check on real transcripts; the 3× timeout on a real stalled transcription.
+  - Earlier on 2026-12-11 the transcriber could not load while Ollama's llama-server held ~13 GB and swap was full. Covered by the timeout path in tests only.
+
 ## Where things stand (2026-12-11, v0.10.0): Zayd rules, applied hand-off, follow-ups
 - **JobPilot (PR #12, merged; checkout `fix/applied-date-on-status-change` fast-forwarded to it, not pushed)**:
   - **Salary**: the posting's top above `salaryMinimum` → top − $10K (range top − $15K / top − $5K), never below the minimum. The answer bank `salaryMinimum` was raised $125,000 → $140,000, and `targetSalaryRange` set to "$140,000+" (was "$130,000 - $140,000") (local `data/answer-bank.json`).
@@ -76,6 +92,7 @@
 - Not verified: Gemini/Antigravity confirmed model (not read; they show the requested model or "CLI default"); phone/touch controls; >6 agents per building.
 
 ## External blockers
+- **Scout transcription needs free memory**: the Kreyòl Whisper model (~3 GB on MPS) did not load while Ollama's llama-server was holding ~13 GB. If a Scout job's transcriptions fail with "stopped after N min", quit Ollama and Run now again. Verify: the job's report lists "machine-transcript" sources.
 - **Gmail isn't signed in in JobPilot's Apply browser.** Nasih can't read replies, and Workday sites that confirm accounts by email will stop for Randy. Fix: in JobPilot's Apply browser (the Chrome window Autopilot opens), sign in to Gmail once with the account in the answer bank (`email`). Verify: `curl -s "http://127.0.0.1:3004/api/autopilot/inbox?q=newer_than:1d"` returns `"signedIn":true`.
 - **Codex usage limit until Dec 17, 8:50 AM.** Nura, Basira and Zayd start on Codex. Dispatched/scheduled runs fall back to Claude on the quota error; runs started by hand need "Run now → Claude". Nothing to do; verify after Dec 17 that runs start on Codex again.
 - (Resolved 2026-12-10 22:40 ET) JobPilot's checkout (`fix/applied-date-on-status-change`) was fast-forwarded to `main` (0 own commits; 3 new from main incl. the route; not pushed; its uncommitted `.claude/` edits and untracked HANDOFF.md untouched). JobPilot lint + 345 tests pass; started with `./start.sh` on 127.0.0.1:3004; `status` op → `{"ok":true}`, no header → 403.
