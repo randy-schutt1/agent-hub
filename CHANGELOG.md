@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0 — 2026-12-11
+- **Dawah Scout** (`dawah-scout`, building **Haitian Dawah** in Taqwa): the Haitian dawah curriculum's research Scout. One job is two runs on one conversation:
+  - Gemini searches for Haitian sermons through the Antigravity CLI in plan mode and its sandbox (web search only, no files, no shell; your Google sign-in, no API key).
+  - Agent Hub opens every link itself with yt-dlp. It reads title, channel, date, length and captions, and transcribes Kreyòl audio with the Kreyòl Whisper model from `creole-stt`, one recording at a time in the background.
+  - Gemini then picks excerpts from the transcripts. Code keeps an excerpt only if its words are in the transcript, and saves the transcript's own words and times.
+  - Records go to the curriculum's `research/inbox/`. A sermon is never logged twice.
+- Routine engine: staged runs (a later stage reports to the team and moves the last-success date), kinds whose prompt carries all inputs can run on Antigravity, and kinds can start every job in a new conversation.
+
 ## 0.10.0 — 2026-12-11
 - **Applied hand-off**: every application that goes out (Autopilot, or you finishing a filled tab by hand, confirmed by JobPilot from the tab) is recorded once. Basira, the backlog evaluator, is told on her next run, reports JobPilot's status for each and never picks them again.
 - **Nasih, follow-ups** (`application-followup`): reads replies from each company in Gmail (JobPilot's Apply browser), says what each means (interview, rejection, assessment, offer), notes replies on the job's timeline and lists what you should change in JobPilot; drafts a follow-up for quiet applications after 7 days (saved to JobPilot, never sent). Replies that need you show in Rashid's Today panel.

@@ -10,7 +10,7 @@ import { agentKey, type Provider } from '../attribution';
 import { isNetworkError, isQuotaError, localDate, nextRunAt, searchWindow, showTime } from '../routine';
 import { header, readRoutines, routineDir, RoutineError, tzOf, withLedger, withRoutines, writeReport, type LedgerRun, type Routine } from './routine-store';
 import { kindOf } from './kinds';
-import type { ContextFile, FinishOk } from './kinds/types';
+import type { ContextFile, FinishOk, Stage } from './kinds/types';
 
 export * from './routine-store';
 
@@ -26,6 +26,10 @@ export type RunOptions = {
   input?: string;
   /** set when a team lead's plan started this run */
   dispatch?: RoutineRunInfo['dispatch'];
+  /** a staged kind's later stage (the kind starts it) */
+  stage?: Stage;
+  /** continue this CLI conversation (a later stage continues its job's own) */
+  sessionId?: string;
 };
 
 export async function runRoutine(id: string, o: RunOptions = {}): Promise<Run> {
@@ -41,11 +45,12 @@ export async function runRoutine(id: string, o: RunOptions = {}): Promise<Run> {
   const asg = agent?.assignments.find(s => s.id === rt.assignmentId && !s.endedAt);
   if (!agent || !asg) throw new RoutineError('The routine’s roster assignment has ended or its agent retired.', 409);
   const prov = o.provider ?? rt.providers[0];
-  if (prov === 'antigravity') throw new RoutineError('Antigravity can’t run this read-only from the command line (its plan mode refuses to read files, its default mode runs shell commands). Pick Codex, Claude or Gemini.');
+  // Antigravity runs research in plan mode (web search only, no files): only kinds whose prompt carries every input
+  if (prov === 'antigravity' && !kind.inline) throw new RoutineError('Antigravity can’t run this read-only from the command line (its plan mode refuses to read files, its default mode runs shell commands). Pick Codex, Claude or Gemini.');
   if (!rt.providers.includes(prov)) throw new RoutineError(`${prov} isn’t one of this routine’s CLIs (${rt.providers.join(', ')}).`);
   const bd = buildingFolder(rt.buildingId);
   if (!bd?.folder) throw new RoutineError('The routine’s building has no folder on this Mac.');
-  const sessionId = prov === asg.provider ? asg.sessionId : asg.alt?.[prov];
+  const sessionId = o.sessionId ?? (kind.freshSession ? undefined : prov === asg.provider ? asg.sessionId : asg.alt?.[prov]);
   const now = new Date(), tz = tzOf(rt), today = localDate(now, tz);
   const win = kind.window?.(rt) ?? { lookbackDays: 7, overlapHours: 0 };
   const window = searchWindow(rt.lastSuccessAt, now, { tz, ...win });
@@ -54,18 +59,20 @@ export async function runRoutine(id: string, o: RunOptions = {}): Promise<Run> {
   await fsp.mkdir(contextDir, { recursive: true });
   const files: ContextFile[] = [];
   const write = async (name: string, data: string, about: string) => { await fsp.writeFile(path.join(contextDir, name), data); files.push({ name, about }); };
-  const prep = await kind.prepare(rt, contextDir, write, files);
+  const prep = await kind.prepare(rt, contextDir, write, files, o.stage);
   const brief = await fsp.readFile(path.join(routineDir(id), 'brief.md'), 'utf8').catch(() => '');
   if (!brief.trim()) throw new RoutineError(`The standing brief is missing (${path.join(routineDir(id), 'brief.md')}).`);
   const trigger = o.trigger ?? 'manual';
-  let text = kind.prompt(rt, { agentName: agent.name, brief, runLabel: `${rt.name}, ${ctxId}`, trigger, window, tz, today, contextDir, files, extra: prep ? prep.extra : undefined });
+  let text = kind.prompt(rt, { agentName: agent.name, brief, runLabel: `${rt.name}, ${ctxId}`, trigger, window, tz, today, contextDir, files, extra: prep ? prep.extra : undefined, stage: o.stage });
   if (o.input?.trim()) text += `\n\n## Note for this run from ${o.dispatch?.byName ?? 'your lead'}\nFollow it within your standing brief's limits:\n${o.input.trim()}`;
-  const m = await modelFields(prov, o.model, agent.models);
+  // Antigravity isn't a model-picker CLI: the run's choice, else the routine's own model, else AGENT_HUB_AGY_MODEL
+  const agyModel = o.model || ('model' in rt ? rt.model : undefined);
+  const m = prov === 'antigravity' ? (agyModel ? { model: agyModel } : {}) : await modelFields(prov, o.model, agent.models);
   const run = await startRun({
     kind: sessionId ? 'message' : 'summon', agent: prov, buildingId: rt.buildingId, cwd: bd.folder, text, tools: 'research',
     ...(sessionId ? { sessionId, agentId: agentKey(prov, sessionId) } : {}),
     rosterAgentId: agent.id, assignmentId: asg.id,
-    routine: { id, trigger, attempt: o.attempt ?? 1, contextDir, window, ...(o.input?.trim() ? { input: o.input.trim() } : {}), ...(o.dispatch ? { dispatch: o.dispatch } : {}) },
+    routine: { id, trigger, attempt: o.attempt ?? 1, contextDir, window, ...(o.input?.trim() ? { input: o.input.trim() } : {}), ...(o.dispatch ? { dispatch: o.dispatch } : {}), ...(o.stage ? { stage: o.stage } : {}) },
     ...m,
   });
   ensureWatcher();
@@ -86,7 +93,10 @@ async function processRun(r: Run): Promise<void> {
   });
 
   // a fallback CLI's new session becomes part of the assignment, so the next run on that CLI continues it
-  if (r.kind === 'summon' && r.newSessionId && r.rosterAgentId && r.assignmentId) await setAltSession(r.rosterAgentId, r.assignmentId, r.agent, r.newSessionId).catch(() => {});
+  // (not for kinds that start every job in a new conversation)
+  let fresh = false;
+  try { fresh = !!kindOf(rt).freshSession; } catch { /* unknown kind: handled below */ }
+  if (!fresh && r.kind === 'summon' && r.newSessionId && r.rosterAgentId && r.assignmentId) await setAltSession(r.rosterAgentId, r.assignmentId, r.agent, r.newSessionId).catch(() => {});
 
   const fail = async (note: string, markRunFailed: boolean) => {
     const counts = {};
@@ -125,8 +135,10 @@ async function processRun(r: Run): Promise<void> {
   const ok: FinishOk = res;
   const file = await writeReport(rt, r, `${header(rt, r, tz)}\n${ok.body}\n`);
   await withLedger(rt.id, l => { l.runs.push(ledgerRun(ok.outcome, ok.counts, ok.note, file)); });
-  if (ok.outcome === 'success') await withRoutines(x => { const t = x.routines.find(y => y.id === rt.id); if (t) t.lastSuccessAt = r.routine!.window.to; });
+  if (ok.outcome === 'success' && !ok.pending) await withRoutines(x => { const t = x.routines.find(y => y.id === rt.id); if (t) t.lastSuccessAt = r.routine!.window.to; });
   await patchRun(r.id, x => Object.assign(x.routine!, { processed: 'done', outcome: ok.outcome, reportFile: file, counts: ok.counts, note: ok.note, summary: ok.summary }));
+  // a staged job's later run reports to the team; this one only handed over
+  if (ok.pending) { ensureWatcher(); return; }
   await teamHook(r.id);
 }
 
@@ -173,7 +185,9 @@ export function ensureWatcher() {
       await finishRoutineRuns();
       const team = await import('./team');
       await team.tickTeam();
-      const left = (await listRuns()).some(r => r.routine && (r.status === 'running' || r.routine.processed !== 'done')) || await team.teamBusy();
+      const scout = await import('./scout');
+      await scout.tickScout();
+      const left = (await listRuns()).some(r => r.routine && (r.status === 'running' || r.routine.processed !== 'done')) || await team.teamBusy() || await scout.scoutBusy();
       if (!left && g.__agentHubRoutineWatch) { clearInterval(g.__agentHubRoutineWatch); g.__agentHubRoutineWatch = undefined; }
     } catch (e) { console.error('[agent-hub] routine watcher', e); }
   }, 20e3);
@@ -182,7 +196,7 @@ export function ensureWatcher() {
 /** What the Roster Book shows for an assignment's routine. */
 export async function routineSummaries() {
   const [{ routines }, runs] = await Promise.all([readRoutines(), listRuns()]);
-  if (runs.some(r => r.routine && r.routine.processed !== 'done')) ensureWatcher();
+  if (runs.some(r => r.routine && r.routine.processed !== 'done') || await (await import('./scout')).scoutBusy()) ensureWatcher();
   return routines.map((rt: Routine) => {
     const tz = tzOf(rt);
     const mine = runs.filter(r => r.routine?.id === rt.id);

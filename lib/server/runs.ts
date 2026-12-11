@@ -50,6 +50,8 @@ export type RoutineRunInfo = {
   input?: string;
   /** set when a team lead's plan started this run: which plan, which task, and who sent it */
   dispatch?: { planId: string; task: number; by: string; byName: string };
+  /** a staged kind's stage (e.g. the Scout's "excerpt" stage and the batch it works on) */
+  stage?: { name: string; ref?: string };
 };
 export type NewRun = Omit<Run, 'id' | 'startedAt' | 'status' | 'pid'>;
 
@@ -223,10 +225,13 @@ async function command(run: Run): Promise<{ cmd: string; args: string[]; env: No
         ...(research ? ['--approval-mode', 'default', '--allowed-tools', 'google_web_search,web_fetch,read_file,read_many_files,glob,search_file_content', ...(ctx ? ['--include-directories', ctx] : [])] : gmode ? ['--approval-mode', gmode] : [])] };
   }
   if (run.agent === 'antigravity') {
-    const amode = process.env.AGENT_HUB_AGY_MODE, amodel = process.env.AGENT_HUB_AGY_MODEL; // optional
+    // research: plan mode in the sandbox — web search only, no shell, no file edits (checked live 2026-12-11).
+    // It can't read files either, so a research run's prompt carries all its inputs.
+    const amode = research ? 'plan' : process.env.AGENT_HUB_AGY_MODE; // optional otherwise
+    const amodel = run.model || process.env.AGENT_HUB_AGY_MODEL;
     if (amodel) run.model = amodel;
     return { cmd: agyBin(), env: process.env,
-      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--conversation', run.sessionId] : []), ...(amode ? ['--mode', amode] : []), ...(amodel ? ['--model', amodel] : [])] };
+      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--conversation', run.sessionId] : []), ...(amode ? ['--mode', amode] : []), ...(research ? ['--sandbox'] : []), ...(amodel ? ['--model', amodel] : [])] };
   }
   // Codex: Agent Hub's own model and sandbox (.env.local) go on the command line, so ~/.codex/config.toml is never edited.
   const last = path.join(OUT, run.id + '.last');

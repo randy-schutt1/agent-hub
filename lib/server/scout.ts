@@ -1,0 +1,230 @@
+import 'server-only';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { randomUUID } from 'node:crypto';
+import { alive, readJson, storeDir, withJson } from './store';
+import { patchRun, type RoutineRunInfo } from './runs';
+import type { Provider } from '../attribution';
+import { capPerSpeaker, parseJson3, pickCaptions, sourceKey, type Candidate, type Segment, type TranscriptKind } from '../scout';
+
+// The Scout's media work, between its two model runs (kinds/dawah-scout.ts). After the search run,
+// Agent Hub opens every link itself with yt-dlp (title, channel, date, length and captions come from
+// the page, never from the model), and queues Kreyòl recordings without real captions for our Kreyòl
+// speech model, one at a time, in the background. When nothing is left to fetch or transcribe, the
+// excerpt run starts on the same conversation. State lives in <store>/scout/batches.json and each
+// recording's files in <store>/scout/media/<key>/, written as they finish, so a restart loses nothing.
+
+const exec = promisify(execFile);
+
+export type Item = {
+  key: string; url: string; candidate: Candidate; dir: string;
+  title: string; channel: string | null; published: string | null; durationMin: number | null; platform: string; lang: string | null;
+  transcript: TranscriptKind;
+  /** ready: has words (or never will); queued/transcribing: waiting on the Kreyòl model; failed/skipped: no words, with a note */
+  state: 'ready' | 'queued' | 'transcribing' | 'failed' | 'skipped';
+  note?: string; pid?: number; startedAt?: string;
+};
+export type Batch = {
+  id: string; routineId: string; searchRunId: string; sessionId?: string; provider: Provider; model?: string;
+  trigger: RoutineRunInfo['trigger']; dispatch?: RoutineRunInfo['dispatch']; input?: string;
+  createdAt: string; items: Item[];
+  state: 'working' | 'excerpting' | 'done'; excerptRunId?: string; note?: string;
+};
+type Batches = { version: 1; batches: Batch[] };
+const SPEC = { name: 'scout/batches', empty: (): Batches => ({ version: 1, batches: [] }), valid: (v: unknown): v is Batches => !!v && Array.isArray((v as Batches).batches) };
+export const readBatches = () => readJson(SPEC);
+export const withBatches = <T,>(fn: (b: Batches) => T | Promise<T>) => withJson(SPEC, async b => { const r = await fn(b); b.batches = b.batches.slice(-50); return r; });
+
+const mediaDir = (key: string) => path.join(storeDir(), 'scout', 'media', key.replace(/[^a-zA-Z0-9_-]+/g, '_'));
+const ytdlp = () => process.env.AGENT_HUB_YTDLP_BIN || (fs.existsSync('/opt/homebrew/bin/yt-dlp') ? '/opt/homebrew/bin/yt-dlp' : 'yt-dlp');
+
+/** Search answers often carry Google's grounding redirect instead of the page: follow it to the real link. */
+export async function resolveLink(url: string): Promise<string> {
+  let u: URL;
+  try { u = new URL(url); } catch { throw new Error('not a link'); }
+  if (!/grounding-api-redirect|vertexaisearch\.cloud\.google\.com/.test(u.href)) return url;
+  const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(15e3) });
+  const loc = r.headers.get('location');
+  if (!loc) throw new Error(`the search link didn’t lead anywhere (HTTP ${r.status})`);
+  return new URL(loc, u).href;
+}
+
+type Meta = { id: string; extractor_key?: string; extractor?: string; webpage_url?: string; title?: string; channel?: string; uploader?: string; upload_date?: string; duration?: number; language?: string;
+  subtitles?: Record<string, unknown>; automatic_captions?: Record<string, unknown>; _type?: string };
+
+async function meta(url: string): Promise<Meta> {
+  const { stdout } = await exec(ytdlp(), ['--no-update', '-J', '--skip-download', '--no-playlist', '--no-warnings', url], { timeout: 90e3, maxBuffer: 64 * 1024 * 1024 });
+  const m = JSON.parse(stdout) as Meta;
+  if (!m?.id || m._type === 'playlist') throw new Error('not a single recording');
+  return m;
+}
+
+async function captions(url: string, dir: string, lang: string, auto: boolean): Promise<Segment[]> {
+  await fsp.mkdir(dir, { recursive: true });
+  await exec(ytdlp(), ['--no-update', '--skip-download', '--no-playlist', '--no-warnings', auto ? '--write-auto-subs' : '--write-subs', '--sub-langs', lang, '--sub-format', 'json3', '-o', path.join(dir, 'cap'), url], { timeout: 90e3 });
+  const f = (await fsp.readdir(dir)).find(x => x.startsWith('cap.') && x.endsWith('.json3'));
+  return f ? parseJson3(await fsp.readFile(path.join(dir, f), 'utf8')) : [];
+}
+
+const day = (d?: string) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : null);
+export const segmentsOf = async (it: Pick<Item, 'dir'>): Promise<Segment[]> => JSON.parse(await fsp.readFile(path.join(it.dir, 'segments.json'), 'utf8').catch(() => '[]'));
+
+export type FetchLimits = { maxPerSpeaker: number; maxTranscribe: number; maxMinutes: number };
+/**
+ * Open every candidate: follow the link, read the page's facts and captions, and decide what needs the
+ * Kreyòl model. Links that don't open are dropped with the reason; known sources are skipped.
+ */
+export async function fetchCandidates(cands: Candidate[], known: Set<string>, lim: FetchLimits): Promise<{ items: Item[]; dropped: string[] }> {
+  const dropped: string[] = [];
+  const opened: (Item & { who: string })[] = [];
+  const seen = new Set<string>();
+  for (const c of cands) {
+    const label = c.title || c.url;
+    let url: string, m: Meta;
+    try { url = await resolveLink(c.url); }
+    catch (e) { dropped.push(`${label}: ${(e as Error).message}`); continue; }
+    try { m = await meta(url); }
+    catch (e) { dropped.push(`${label}: couldn’t open it (${String((e as Error).message).split('\n').find(l => /ERROR/.test(l))?.slice(0, 160) || 'not a recording yt-dlp can read'})`); continue; }
+    const key = sourceKey(m.extractor_key || m.extractor || 'web', m.id);
+    if (known.has(key)) { dropped.push(`${m.title || label}: already logged in an earlier run`); continue; }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const lang = c.languages?.[0] ?? (m.language ? m.language.slice(0, 2).toLowerCase() : null);
+    opened.push({
+      key, url: m.webpage_url || url, candidate: c, dir: mediaDir(key), title: m.title || c.title || '(untitled)', channel: m.channel || m.uploader || null,
+      published: day(m.upload_date), durationMin: m.duration ? Math.round(m.duration / 60) : null, platform: (m.extractor_key || 'other').toLowerCase().replace(/[^a-z]/g, '') || 'other',
+      lang, transcript: 'none', state: 'skipped', who: c.speaker || m.channel || m.uploader || key,
+      ...({ subs: m.subtitles, auto: m.automatic_captions } as object),
+    } as Item & { who: string });
+  }
+  const { keep, dropped: over } = capPerSpeaker(opened, lim.maxPerSpeaker);
+  for (const o of over) dropped.push(`${o.title}: more than ${lim.maxPerSpeaker} from ${o.who}`);
+
+  let queued = 0;
+  const items: Item[] = [];
+  for (const raw of keep) {
+    const { who, subs, auto, ...it } = raw as Item & { who: string; subs?: Record<string, unknown>; auto?: Record<string, unknown> };
+    void who;
+    // words from an earlier run's transcript or captions are reused
+    const cached = await segmentsOf(it);
+    if (cached.length) {
+      const kind = await fsp.readFile(path.join(it.dir, 'kind.txt'), 'utf8').catch(() => 'machine-transcript');
+      items.push({ ...it, transcript: kind.trim() as TranscriptKind, state: 'ready' });
+      continue;
+    }
+    const pick = pickCaptions(it.lang, subs, auto);
+    if (pick) {
+      try {
+        const segs = await captions(it.url, it.dir, pick.lang, pick.auto);
+        if (segs.length) {
+          const kind: TranscriptKind = pick.auto ? 'auto-captions' : 'captions';
+          await fsp.writeFile(path.join(it.dir, 'segments.json'), JSON.stringify(segs));
+          await fsp.writeFile(path.join(it.dir, 'kind.txt'), kind);
+          items.push({ ...it, transcript: kind, state: 'ready' });
+          continue;
+        }
+      } catch { /* fall through to transcription */ }
+    }
+    if (it.lang && it.lang !== 'ht') { items.push({ ...it, state: 'skipped', note: `no captions in ${it.lang === 'fr' ? 'French' : 'English'}; only Kreyòl audio is transcribed here` }); continue; }
+    if (it.durationMin === null) { items.push({ ...it, state: 'skipped', note: 'length unknown (live or unfinished?), not transcribed' }); continue; }
+    if (it.durationMin > lim.maxMinutes) { items.push({ ...it, state: 'skipped', note: `${it.durationMin} min is over the ${lim.maxMinutes}-minute transcription limit` }); continue; }
+    if (queued >= lim.maxTranscribe) { items.push({ ...it, state: 'skipped', note: `over this run’s limit of ${lim.maxTranscribe} transcriptions; worth transcribing later` }); continue; }
+    queued++;
+    items.push({ ...it, state: 'queued' });
+  }
+  return { items, dropped };
+}
+
+export async function createBatch(b: Omit<Batch, 'id' | 'createdAt' | 'state'>): Promise<Batch> {
+  const batch: Batch = { ...b, id: randomUUID().slice(0, 8), createdAt: new Date().toISOString(), state: 'working' };
+  await withBatches(x => { x.batches.push(batch); });
+  return batch;
+}
+
+/** A job still in flight: the watcher keeps ticking while one is. */
+export async function scoutBusy() { return (await readBatches()).batches.some(b => b.state !== 'done'); }
+export async function workingBatch(routineId: string) { return (await readBatches()).batches.find(b => b.routineId === routineId && b.state !== 'done'); }
+
+/** How long one transcription may take before it is stopped: 3× the recording, at least 30 minutes. */
+const limitMs = (it: Item) => Math.max(30 * 60e3, 3 * (it.durationMin ?? 30) * 60e3) * Number(process.env.AGENT_HUB_SCOUT_TIME_FACTOR ?? 1);
+
+function startTranscription(it: Item): number | undefined {
+  fs.mkdirSync(it.dir, { recursive: true });
+  const fd = fs.openSync(path.join(it.dir, 'transcribe.log'), 'a');
+  const script = process.env.AGENT_HUB_SCOUT_TRANSCRIBE || path.join(process.cwd(), 'scripts', 'scout-transcribe.sh');
+  try {
+    const child = spawn(script, [it.url, it.dir], { detached: true, stdio: ['ignore', fd, fd], env: process.env });
+    child.on('error', () => { /* no pid: the next tick marks it failed */ });
+    child.unref();
+    return child.pid;
+  } finally { fs.closeSync(fd); }
+}
+
+async function logTail(it: Item) {
+  const t = await fsp.readFile(path.join(it.dir, 'transcribe.log'), 'utf8').catch(() => '');
+  return t.trim().split('\n').filter(l => l.trim() && !/warn/i.test(l)).slice(-2).join(' / ').slice(0, 300) || 'no output';
+}
+
+/**
+ * One step of every job in flight: finish or stop transcriptions, start the next one (one at a time
+ * across all jobs), and start a job's excerpt run once nothing is left to wait for.
+ */
+export async function tickScout(): Promise<void> {
+  const ready: Batch[] = [];
+  await withBatches(async x => {
+    // 1) transcriptions that ended or ran too long
+    for (const b of x.batches) for (const it of b.items) {
+      if (it.state !== 'transcribing') continue;
+      const out = path.join(it.dir, 'transcript.json');
+      if (it.pid && alive(it.pid)) {
+        if (Date.now() - Date.parse(it.startedAt!) > limitMs(it)) {
+          try { process.kill(-it.pid, 'SIGTERM'); } catch { try { process.kill(it.pid, 'SIGTERM'); } catch { /* gone */ } }
+          Object.assign(it, { state: 'failed', note: `transcription stopped after ${Math.round(limitMs(it) / 60e3)} min (the Mac may be short on memory)`, pid: undefined });
+        }
+        continue;
+      }
+      const t = await fsp.readFile(out, 'utf8').catch(() => '');
+      let segs: Segment[] = [];
+      try { segs = (JSON.parse(t).segments ?? []).filter((s: Segment) => s?.text); } catch { /* not written */ }
+      if (segs.length) {
+        await fsp.writeFile(path.join(it.dir, 'segments.json'), JSON.stringify(segs));
+        await fsp.writeFile(path.join(it.dir, 'kind.txt'), 'machine-transcript');
+        Object.assign(it, { state: 'ready', transcript: 'machine-transcript', pid: undefined });
+      } else Object.assign(it, { state: 'failed', note: `transcription failed: ${await logTail(it)}`, pid: undefined });
+    }
+    // 2) the next transcription, if none is running
+    if (!x.batches.some(b => b.items.some(i => i.state === 'transcribing'))) {
+      const next = x.batches.filter(b => b.state === 'working').flatMap(b => b.items).find(i => i.state === 'queued');
+      if (next) {
+        const pid = startTranscription(next);
+        Object.assign(next, pid ? { state: 'transcribing', pid, startedAt: new Date().toISOString() } : { state: 'failed', note: 'the transcription script didn’t start' });
+      }
+    }
+    // 3) jobs with nothing left to wait for move on to their excerpt run
+    for (const b of x.batches) {
+      if (b.state === 'working' && b.items.every(i => i.state !== 'queued' && i.state !== 'transcribing')) { b.state = 'excerpting'; ready.push({ ...b }); }
+    }
+  });
+
+  for (const b of ready) {
+    try {
+      const { runRoutine } = await import('./routines');
+      const run = await runRoutine(b.routineId, { stage: { name: 'excerpt', ref: b.id }, sessionId: b.sessionId, provider: b.provider, model: b.model,
+        trigger: b.trigger, input: b.input, dispatch: b.dispatch, fallbackFrom: b.searchRunId });
+      await withBatches(x => { const y = x.batches.find(z => z.id === b.id); if (y) y.excerptRunId = run.id; });
+      await patchRun(b.searchRunId, r => { if (r.routine) r.routine.fallbackRunId = run.id; });
+    } catch (e) {
+      const note = `The excerpt run couldn’t start: ${(e as Error).message}`;
+      await withBatches(x => { const y = x.batches.find(z => z.id === b.id); if (y) { y.state = 'done'; y.note = note; } });
+      await patchRun(b.searchRunId, r => { if (r.routine) Object.assign(r.routine, { outcome: 'failed', note, summary: `Failed: ${note.slice(0, 160)}` }); });
+      try { await (await import('./team')).routineFinished(b.searchRunId); } catch { /* the inbox is best effort here */ }
+    }
+  }
+}
+
+export async function finishBatch(id: string, note?: string) {
+  await withBatches(x => { const y = x.batches.find(z => z.id === id); if (y) { y.state = 'done'; if (note) y.note = note; } });
+}
