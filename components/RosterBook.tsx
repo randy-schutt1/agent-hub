@@ -3,14 +3,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LOOKS, type Look } from '@/lib/looks';
 import { modelLabel, type ModelSource, type ModelsReport, type PickProvider } from '@/lib/models';
 import ModelPicker from './ModelPicker';
+import { Person } from './Person';
+import TeamView from './TeamView';
 
 type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
 type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean; model: string | null } | null;
 type AsgRun = { id: string; kind: 'message' | 'summon'; agent: Provider; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; modelSource: ModelSource | null; ranModel: string | null; startedAt: string; routine?: boolean };
 type Routine = { id: string; name: string; providers: Provider[]; schedule: string; nextRun: string | null; lastSuccess: string | null; reportRunId: string | null;
-  last: { id: string; status: string; provider: Provider; outcome: string | null; counts: { added: number; skipped: number; held: number } | null; note: string | null } | null };
+  last: { id: string; status: string; provider: Provider; outcome: string | null; counts: Record<string, number> | null; summary?: string | null; note: string | null } | null };
 type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null; routine: Routine | null };
-type RAgent = { id: string; name: string; provider: Provider; persona: string; specialty?: string; look: Look; models?: Partial<Record<PickProvider, string>>; assignments: Asg[] };
+type RAgent = { id: string; name: string; provider: Provider; persona: string; specialty?: string; role?: string; reportsTo?: string; look: Look; models?: Partial<Record<PickProvider, string>>; assignments: Asg[] };
 type Free = { id: string; name: string; role: string; kind: Provider; title: string; state: string; ageSec: number; buildingName: string; town: string };
 type Bld = { id: string; name: string; town: string; district?: string; hasFolder: boolean };
 type Data = { agents: RAgent[]; freelancers: Free[]; buildings: Bld[]; providers: Provider[] };
@@ -29,20 +31,14 @@ const asgState = (s: Asg) => s.run?.status === 'running' ? 'working' : s.run?.st
 
 const worst = (a: RAgent) => a.assignments.some(s => ['waiting', 'error'].includes(asgState(s))) ? 'waiting' : a.assignments.some(s => asgState(s) === 'working') ? 'working' : 'idle';
 
-function Person({ look, big }: { look: Look; big?: boolean }) {
-  return (
-    <div className={'pp' + (big ? ' big' : '')} style={{ ['--skin' as string]: look[0], ['--hair' as string]: look[1], ['--shirt' as string]: look[2], ['--pants' as string]: look[3] }}>
-      <i className="h" /><i className="f" /><i className="b" /><i className="l" />
-    </div>
-  );
-}
-
 export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, onChanged }: {
   focus?: string | null; onClose(): void; onGoAgent(agentId: string): void; onGoBuilding(buildingId: string): void; onChanged(): void;
 }) {
   const [data, setData] = useState<Data | null>(null);
-  const [sel, setSel] = useState<string | null>(focus === 'new' ? null : focus ?? null);
+  // focus: an agent id, 'new', or 'team:<id>' (open the Team tab on that agent)
+  const [sel, setSel] = useState<string | null>(focus?.startsWith('team:') ? focus.slice(5) : focus === 'new' ? null : focus ?? null);
   const [mode, setMode] = useState<'view' | 'new' | 'edit' | 'assign' | 'retire'>(focus === 'new' ? 'new' : 'view');
+  const [tab, setTab] = useState<'agents' | 'team'>(focus?.startsWith('team:') ? 'team' : 'agents');
   const [err, setErr] = useState('');
   const [msgFor, setMsgFor] = useState<string | null>(null);
   const [models, setModels] = useState<ModelsReport | null>(null);
@@ -66,6 +62,8 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
   return (
     <div id="roster" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="book">
+        <div className="tabs"><button className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>Agents</button><button className={tab === 'team' ? 'on' : ''} onClick={() => { setTab('team'); setErr(''); }}>Team</button></div>
+        {tab === 'team' ? (<>{err && <div className="err teamerr">{err}</div>}<TeamView focus={sel} onGoAgent={onGoAgent} onError={setErr} /></>) : (<>
         <div className="side">
           <h2>ROSTER <button className="btn" onClick={() => { setMode('new'); setErr(''); }}>+ New</button></h2>
           {data?.agents.map(a => (
@@ -84,16 +82,16 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
         </div>
         <div className="main">
           {err && <div className="err">{err}</div>}
-          {mode === 'new' && <AgentForm providers={data?.providers ?? []} models={models} onCancel={() => setMode('view')} onSave={async v => { const j = await act({ op: 'create', ...v }); if (j) { setSel(j.agent.id); setMode('view'); } }} />}
+          {mode === 'new' && <AgentForm providers={data?.providers ?? []} agents={data?.agents ?? []} models={models} onCancel={() => setMode('view')} onSave={async v => { const j = await act({ op: 'create', ...v }); if (j) { setSel(j.agent.id); setMode('view'); } }} />}
           {mode !== 'new' && !agent && <p className="empty big">Create your first named agent with “+ New”.</p>}
           {mode !== 'new' && agent && (
             <>
               {mode === 'edit'
-                ? <AgentForm providers={data?.providers ?? []} models={models} initial={agent} onCancel={() => setMode('view')} onSave={async v => { if (await act({ op: 'update', agentId: agent.id, ...v })) setMode('view'); }} />
+                ? <AgentForm providers={data?.providers ?? []} agents={data?.agents ?? []} models={models} initial={agent} onCancel={() => setMode('view')} onSave={async v => { if (await act({ op: 'update', agentId: agent.id, ...v })) setMode('view'); }} />
                 : (
                   <div className="hero">
                     <Person look={agent.look} big />
-                    <div><b>{agent.name.toUpperCase()}</b><p>{agent.persona || <i>No persona yet.</i>}</p><p>{agent.specialty && <span className="spec">{agent.specialty}</span>} <span className="cli">default: {CLI[agent.provider]}</span></p></div>
+                    <div><b>{agent.name.toUpperCase()}</b>{agent.role && <p className="role">{agent.role}{agent.reportsTo ? ` · reports to ${data?.agents.find(x => x.id === agent.reportsTo)?.name ?? '?'}` : ''}</p>}<p>{agent.persona || <i>No persona yet.</i>}</p><p>{agent.specialty && <span className="spec">{agent.specialty}</span>} <span className="cli">default: {CLI[agent.provider]}</span></p></div>
                   </div>
                 )}
               <h2>ASSIGNMENTS <button className="btn" onClick={() => setMode(mode === 'assign' ? 'view' : 'assign')}>+ Assign</button></h2>
@@ -125,6 +123,7 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
             </>
           )}
         </div>
+        </>)}
         <button className="x" onClick={onClose}>Esc ✕</button>
       </div>
     </div>
@@ -138,7 +137,7 @@ function Row({ s, models, agentModels, agentDefault, open, onToggle, onSend, onR
   const [running, setRunning] = useState(false);
   const rt = s.routine;
   const [rtCli, setRtCli] = useState<Provider>(rt?.providers[0] ?? s.provider);
-  const lastCounts = rt?.last?.counts ? `${rt.last.counts.added} added, ${rt.last.counts.skipped} skipped, ${rt.last.counts.held} held` : rt?.last?.status === 'running' ? 'running now' : rt?.last?.outcome === 'failed' ? 'last run failed' : '';
+  const lastCounts = rt?.last?.summary ? rt.last.summary : rt?.last?.counts && 'added' in rt.last.counts ? `${rt.last.counts.added} added, ${rt.last.counts.skipped} skipped, ${rt.last.counts.held} held` : rt?.last?.status === 'running' ? 'running now' : rt?.last?.outcome === 'failed' ? 'last run failed' : '';
   const [reading, setReading] = useState<string | null>(null);
   const st = asgState(s);
   const failed = s.run?.status === 'failed';
@@ -198,7 +197,9 @@ function Row({ s, models, agentModels, agentDefault, open, onToggle, onSend, onR
   );
 }
 
-function AgentForm({ providers, models, initial, onSave, onCancel }: { providers: Provider[]; models: ModelsReport | null; initial?: RAgent; onSave(v: { name: string; specialty: string; provider: Provider; persona: string; look: Look; models: Record<PickProvider, string> }): void; onCancel(): void }) {
+function AgentForm({ providers, agents, models, initial, onSave, onCancel }: { providers: Provider[]; agents: RAgent[]; models: ModelsReport | null; initial?: RAgent; onSave(v: { name: string; specialty: string; role: string; reportsTo: string; provider: Provider; persona: string; look: Look; models: Record<PickProvider, string> }): void; onCancel(): void }) {
+  const [role, setRole] = useState(initial?.role ?? '');
+  const [reportsTo, setReportsTo] = useState(initial?.reportsTo ?? '');
   const [defaults, setDefaults] = useState<Record<PickProvider, string>>({ claude: initial?.models?.claude ?? '', codex: initial?.models?.codex ?? '', gemini: initial?.models?.gemini ?? '' });
   const [name, setName] = useState(initial?.name ?? '');
   const [specialty, setSpecialty] = useState(initial?.specialty ?? '');
@@ -212,6 +213,8 @@ function AgentForm({ providers, models, initial, onSave, onCancel }: { providers
         <div className="fields">
           <label>Name<input autoFocus value={name} maxLength={24} onChange={e => setName(e.target.value)} placeholder="e.g. Quinn" /></label>
           <label>Specialty<input value={specialty} maxLength={24} onChange={e => setSpecialty(e.target.value)} placeholder="e.g. Frontend, Marketing, Research" /></label>
+          <label>Role<input value={role} maxLength={200} onChange={e => setRole(e.target.value)} placeholder="e.g. Job curator: chooses what Zayd applies to" /></label>
+          <label>Reports to<select value={reportsTo} onChange={e => setReportsTo(e.target.value)}><option value="">You</option>{agents.filter(a => a.id !== initial?.id).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label>Default CLI<select value={provider} onChange={e => setProvider(e.target.value as Provider)}>{providers.map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select></label>
           <button className="btn o" onClick={() => setLook(LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length])}>Change look</button>
         </div>
@@ -223,7 +226,7 @@ function AgentForm({ providers, models, initial, onSave, onCancel }: { providers
           <label key={p} className="dm">{CLI[p]} <ModelPicker provider={p} value={defaults[p]} onChange={v => setDefaults(d => ({ ...d, [p]: v }))} models={models} forDefault /></label>
         ))}
       </div>
-      <div className="row"><button className="btn" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), specialty: specialty.trim(), provider, persona, look, models: defaults })}>{initial ? 'Save' : 'Create'}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
+      <div className="row"><button className="btn" disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), specialty: specialty.trim(), role: role.trim(), reportsTo, provider, persona, look, models: defaults })}>{initial ? 'Save' : 'Create'}</button><button className="btn o" onClick={onCancel}>Cancel</button></div>
     </div>
   );
 }

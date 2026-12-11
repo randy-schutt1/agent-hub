@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Travel from './Travel';
 import RosterBook from './RosterBook';
+import TeamToday from './TeamToday';
 
 type Engine = {
   places(): Place[]; towns(): { id: string; name: string }[]; agents(): AgentRow[];
-  warpTo(id: string): void; warpToAgent(id: string): void; flyTo(id: string): void;
+  warpTo(id: string): void; warpToAgent(id: string): void; flyTo(id: string): void; talk(id: string): void;
   toggleBike(): void; openMap(): void; openInbox(): void; refresh(): void; destroy(): void;
 };
 export type Place = { id: string; name: string; town: string; district?: string; agents: number; needs: number };
@@ -24,8 +25,10 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
   type Snap = { places: Place[]; towns: { id: string; name: string }[]; agents: AgentRow[] };
   const [travel, setTravel] = useState<Snap | null>(null);
   const [roster, setRoster] = useState<{ focus: string | null } | null>(null);
+  const [team, setTeam] = useState<{ leadId: string; agentKey: string } | null>(null);
   const travelRef = useRef(false); // true while a React overlay owns the keyboard
-  useEffect(() => { travelRef.current = !!travel || !!roster; }, [travel, roster]);
+  useEffect(() => { travelRef.current = !!travel || !!roster || !!team; }, [travel, roster, team]);
+  const teamRef = useRef((leadId: string, agentKey: string) => { travelRef.current = true; setTeam({ leadId, agentKey }); });
   const openRoster = (focus?: string | null) => { travelRef.current = true; setRoster({ focus: focus ?? null }); };
   const rosterRef = useRef(openRoster);
   useEffect(() => { rosterRef.current = openRoster; });
@@ -42,6 +45,7 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
         isBlocked: () => travelRef.current,
         onTravel: () => openRef.current(),
         onRoster: (id?: string) => rosterRef.current(id),
+        onTeam: (leadId: string, agentKey: string) => teamRef.current(leadId, agentKey),
         api: {
           getAgents: () => fetch('/api/agents', { cache: 'no-store' }).then(r => r.json()),
           send: (agentId: string, text: string, model?: string) => post('/api/message', { agentId, text, model: model || undefined }),
@@ -70,6 +74,7 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
       <div id="banner" />
       <div id="toast" />
       <div id="hint">Arrows / WASD walk · Shift run · B bike · T travel · R roster · Space talk · M map</div>
+      <div id="hov" />
       <div id="dlg"><div id="dName" /><div id="dText" /><input id="dIn" autoComplete="off" /><div id="dOpts" /><div id="dMore">▼</div></div>
       <div id="pick"><h3 id="pickT" /><ul id="pickL" /></div>
       <div id="map"><div id="mapBox"><h2><span>THE REGION</span><span className="sub">click a town to fly there · Esc</span></h2><canvas id="mapCv" /></div></div>
@@ -87,6 +92,14 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
           onGoAgent={id => { setRoster(null); eng.current?.warpToAgent(id); }}
           onGoBuilding={id => { setRoster(null); eng.current?.warpTo(id); }}
           onChanged={() => eng.current?.refresh()}
+        />
+      )}
+      {team && (
+        <TeamToday
+          leadId={team.leadId}
+          onClose={() => setTeam(null)}
+          onMore={() => { const k = team.agentKey; setTeam(null); travelRef.current = false; eng.current?.talk(k); }}
+          onRoster={() => { const id = team.leadId; setTeam(null); openRoster(`team:${id}`); }}
         />
       )}
       {travel && (

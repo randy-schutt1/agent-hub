@@ -210,13 +210,37 @@ export async function leadMessageExtras(lead: RosterAgent | undefined): Promise<
   return { footer: '\n\n' + teamContract(lead, roster.agents, await teamRoutines()), expectsDispatch: true };
 }
 
-/** What the game and Team view show: today's plans, the inbox and the digest. */
-export async function teamToday() {
+/** What the game and the Team view show: who leads whom, today's numbers, plans, inbox and Zayd's list. */
+export async function teamOverview() {
   const today = localDate(new Date(), TZ);
-  const [plans, inbox] = await Promise.all([readPlans(), readInbox()]);
+  const isToday = (at?: string) => !!at && localDate(new Date(at), TZ) === today;
+  const { readRoutines } = await import('./routine-store');
+  const { readShortlist } = await import('./shortlist');
+  const [roster, plans, inbox, runs, { routines }, shortlist] = await Promise.all([readRoster(), readPlans(), readInbox(), listRuns(), readRoutines(), readShortlist()]);
+  const live = roster.agents.filter(a => !a.retiredAt);
+  const name = (id?: string) => live.find(a => a.id === id)?.name ?? null;
+  const done = runs.filter(r => r.routine?.processed === 'done' && isToday(r.startedAt));
+  const sum = (kind: string, key: string) => done.filter(r => routines.find(x => x.id === r.routine!.id)?.kind === kind).reduce((n, r) => n + (r.routine!.counts?.[key] ?? 0), 0);
+  const lastSummary = (agentId: string) => {
+    const mine = new Set(routines.filter(x => x.agentId === agentId).map(x => x.id));
+    const r = [...runs].reverse().find(x => x.routine && mine.has(x.routine.id));
+    return r ? (r.status === 'running' ? `${routines.find(x => x.id === r.routine!.id)?.name ?? 'Routine'} · running` : `${routines.find(x => x.id === r.routine!.id)?.name ?? 'Routine'} · ${r.routine!.summary ?? r.routine!.outcome ?? r.status}`) : null;
+  };
+  const todays = plans.plans.filter(p => isToday(p.createdAt));
+  const summaries = await (await import('./routines')).routineSummaries();
   return {
     today,
-    plans: plans.plans.filter(p => localDate(new Date(p.createdAt), TZ) === today),
-    inbox: inbox.filter(e => localDate(new Date(e.at), TZ) === today),
+    members: live.filter(a => a.reportsTo || live.some(x => x.reportsTo === a.id)).map(a => ({
+      id: a.id, name: a.name, role: a.role ?? a.specialty ?? '', reportsTo: name(a.reportsTo), reportsToId: a.reportsTo ?? null,
+      reports: live.filter(x => x.reportsTo === a.id).map(x => x.name), last: lastSummary(a.id), look: a.look,
+      sessionAgentId: (() => { const s = a.assignments.find(x => !x.endedAt && x.sessionId); return s ? agentKey(s.provider, s.sessionId!) : null; })(),
+      routines: summaries.filter(r => r.agentId === a.id),
+    })),
+    tiles: { found: sum('jobpilot-leads', 'added'), applied: sum('jobpilot-apply', 'submitted'), needsYou: shortlist.items.filter(i => i.state === 'needs-you').length, drafts: sum('outreach-drafts', 'drafts') },
+    plan: todays[todays.length - 1] ?? null,
+    inbox: inbox.filter(e => isToday(e.at)),
+    shortlist: shortlist.items.filter(i => isToday(i.updatedAt) || i.state === 'open' || i.state === 'ready' || i.state === 'needs-you'),
+    caps: routines.filter(x => x.kind === 'jobpilot-apply').map(x => ({ id: x.id, agentId: x.agentId, cap: (x as { dailySubmitCap: number }).dailySubmitCap, submit: (x as { submit: boolean }).submit,
+      submittedToday: shortlist.items.filter(i => i.state === 'submitted' && isToday(i.updatedAt)).length })),
   };
 }

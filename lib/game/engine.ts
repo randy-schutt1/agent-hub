@@ -123,6 +123,7 @@ let AG=[];let RUNS=[];let firstSync=true;const MAX_DESKS=6;
 const SLOTS=[[2,4],[5,4],[8,4],[2,7],[5,7],[8,7]];
 let ROSTER=new Map(); // roster agent id → name
 let RLIST=[];let DEPLOYABLE=new Set(); // roster agents (for the Guild Hall) and buildings with a project folder
+let TEAM=new Map(); // roster agent id → { role, reportsTo, reports, last } for the hover card and team leads
 function applyAgents(list,runs,roster,deployable){
   ROSTER=new Map((roster||[]).map(r=>[r.id,r.name]));RLIST=roster||[];if(deployable)DEPLOYABLE=new Set(deployable);
   const prev=new Map(AG.map(a=>[a.id,a]));
@@ -152,7 +153,7 @@ function applyAgents(list,runs,roster,deployable){
   if(scene!=='world'&&cur){IG=interior(cur)}
   refreshHud();
 }
-async function sync(){try{const d=await api.getAgents();applyAgents(d.agents||[],d.runs||[],d.roster||[],d.deployable)}catch(e){/* server busy: try next tick */}}
+async function sync(){try{const d=await api.getAgents();TEAM=new Map((d.team||[]).map(m=>[m.id,m]));applyAgents(d.agents||[],d.runs||[],d.roster||[],d.deployable)}catch(e){/* server busy: try next tick */}}
 const needy=()=>AG.filter(a=>a.state==='waiting'||a.state==='error');
 const locById=id=>ALL_LOCS.find(l=>l.id===id);
 const townOf=a=>MAPS[locById(a.loc).town];
@@ -506,7 +507,9 @@ function chooseModel(provider,agentDefault,who,onPick,back){
 const modelTag=a=>{const r=runFor(a);return r?(r.model?` · ${r.model} (requested)`:''):a.model?` · ${a.model}`:''};
 async function readLast(a){say(a.name,'…');const r=await api.reply(a.id).catch(()=>null);
   say(a.name,(r&&r.text)||a.last||'Nothing yet.',[{label:'Back',fn:()=>talkTo(a)},{label:'Bye',fn:closeDlg}])}
-function talkTo(a){
+const leads=a=>a.rosterId&&TEAM.get(a.rosterId)?.reports?.length;
+function talkTo(a,plain){
+  if(!plain&&leads(a)&&opts.onTeam){closeDlg();hideHover();return opts.onTeam(a.rosterId,a.id)}
   const run=runFor(a),last=lastRunOf(a),failed=!run&&last&&last.status==='failed'?last:null;
   const head=failed?`My last run failed: ${String(failed.result||'no error message').slice(0,160)}`:run?`I’m on it — working on your message: “${run.text.slice(0,80)}”`
     :(a.state==='waiting'||a.state==='error')?a.ask
@@ -582,6 +585,28 @@ function drawObj(x,y){
     for(let i=0;i<4;i++){const k=(T*.5+i*8)%24;c.fillStyle=`rgba(220,240,255,${1-k/24})`;c.fillRect(px+15+Math.sin(i*1.7)*k/2.5,py+2-Math.sin(k/24*Math.PI)*8+k/3,2,2)}}
 }
 
+/* ================= hover card ================= */
+// Hover an agent indoors: name, role, who they report to, last run (team members) or what they're on.
+let VIEW={cx:0,cy:0,sc:3},hovId=null;const hov=$('hov');
+function hideHover(){hovId=null;if(hov)hov.classList.remove('on')}
+const esc=s=>String(s??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[ch]);
+function showHover(a){
+  if(!hov)return;const t=a.rosterId?TEAM.get(a.rosterId):null;
+  if(hovId!==a.id){hovId=a.id;
+    hov.innerHTML=`<b>${esc(a.name)}</b> <span class="dot ${esc(a.state)}"></span><div class="role">${esc(t?.role||a.role||'')}</div>`+
+      (t?`<div class="row"><span>Reports to</span><span>${esc(t.reportsTo||'You')}</span></div>${t.reports?.length?`<div class="row"><span>Team</span><span>${esc(t.reports.join(', '))}</span></div>`:''}<div class="row"><span>Last run</span><span>${esc(t.last||'—')}</span></div>`
+        :`<div class="row"><span>On</span><span>${esc(String(a.title||'').slice(0,70))}</span></div>`)}
+  const {cx,cy,sc}=VIEW,x=(a.px+8-cx)*sc,y=(a.py-18-cy)*sc;
+  hov.style.left=Math.max(8,Math.min(x-130,innerWidth-276))+'px';hov.style.top=Math.max(8,y-hov.offsetHeight-6)+'px';hov.classList.add('on');
+}
+on(cv,'mousemove',e=>{
+  if(scene==='world'||dlgOn||mapOn||opts.isBlocked()){hideHover();return}
+  const {cx,cy,sc}=VIEW,wx=e.clientX/sc+cx,wy=e.clientY/sc+cy;
+  const a=AG.find(a=>a.loc===cur.id&&wx>=a.px-2&&wx<=a.px+18&&wy>=a.py-22&&wy<=a.py+16);
+  if(a)showHover(a);else hideHover();
+});
+on(cv,'mouseleave',hideHover);
+
 /* ================= render ================= */
 function render(){
   const g=grid(),mw=g[0].length*TS,mh=g.length*TS;
@@ -589,7 +614,7 @@ function render(){
   const vw=cv.width/sc,vh=cv.height/sc;
   let cx=P.px+8-vw/2,cy=P.py+8-vh/2;
   cx=mw<vw?(mw-vw)/2:Math.max(0,Math.min(cx,mw-vw));cy=mh<vh?(mh-vh)/2-(scene==='world'?0:40/sc):Math.max(0,Math.min(cy,mh-vh));
-  cx=Math.round(cx);cy=Math.round(cy);
+  cx=Math.round(cx);cy=Math.round(cy);VIEW={cx,cy,sc};
   c.setTransform(1,0,0,1,0,0);c.fillStyle=scene==='world'?'#1e4a2a':'#14141e';c.fillRect(0,0,cv.width,cv.height);
   c.setTransform(sc,0,0,sc,-cx*sc,-cy*sc);
   const x0=Math.max(0,Math.floor(cx/TS)-1),y0=Math.max(0,Math.floor(cy/TS)-1),x1=Math.min(g[0].length-1,Math.ceil((cx+vw)/TS)+1),y1=Math.min(g.length-1,Math.ceil((cy+vh)/TS)+2);
@@ -768,6 +793,7 @@ return {
   warpTo(id){const l=locById(id);if(l)travel(l)},
   refresh(){sync()},
   warpToAgent(id){const a=AG.find(a=>a.id===id);if(a)travel(locById(a.loc),a)},
+  talk(id){const a=AG.find(a=>a.id===id);if(a)talkTo(a,true)},
   flyTo(townId){fly(townId)},
   toggleBike(){toggleBike()},
   openMap(){openMap()},openInbox(){openInbox()},
