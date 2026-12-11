@@ -62,6 +62,12 @@ export async function snapshot(): Promise<{ records: Existing[]; companies: { id
   return { companies, records: apps.map(a => ({ id: a.id, company: name.get(a.company_id) ?? '', title: a.job_title, url: a.job_url, status: a.status, notes: a.notes, source: a.source, dateFound: a.date_found })) };
 }
 
+/** Companies Randy tracks in JobPilot, with careers page, industry and location: employers worth checking first. */
+export async function trackedCompanies() {
+  return all<{ name: string; career_url: string | null; industry: string | null; location: string | null; priority: string | null; interest_level: number | null }>(
+    `companies?select=name,career_url,industry,location,priority,interest_level&user_id=eq.${JOBPILOT_USER}&order=name`);
+}
+
 /** A JobPilot record's job description (for benchmark roles), or '' when it has none. */
 export async function jobDescription(id: string): Promise<{ title: string; text: string } | null> {
   const rows = await request<{ job_title: string; job_description: string | null }[]>('GET', `applications?select=job_title,job_description&id=eq.${encodeURIComponent(id)}&user_id=eq.${JOBPILOT_USER}`);

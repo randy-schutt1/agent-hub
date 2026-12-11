@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3 — 2026-12-10
+- Nura's runs also get `jobpilot-companies.tsv` (every company tracked in JobPilot with careers URL, industry, location, priority) and every `.md/.txt/.tsv/.json` file in `<store>/routines/<id>/reference/` as `reference-<name>`.
+- A benchmark can read its job description from a text file (`file`), used when it has no JobPilot record (Metro Elevator).
+
 ## 0.9.2 — 2026-12-10
 - Zayd's report: an item Autopilot lists twice is shown once.
 
