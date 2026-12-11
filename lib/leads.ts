@@ -12,6 +12,8 @@ export type Lead = {
   location: string; workArrangement: string;
   /** posted base pay as shown, or 'Undisclosed'; total compensation is kept separately */
   basePay: string; baseMax?: number | null; totalComp?: string | null;
+  /** full-time, contract (with length), contract-to-hire (with months to conversion) … */
+  employmentType?: string | null;
   benchmark: string; reasons: string[]; gap: string;
   matchStrength?: 'strong' | 'good' | 'stretch' | string;
   availabilityConfirmed?: boolean; verifiedAt?: string; verification?: string;
@@ -69,17 +71,33 @@ export function reqIdFromNotes(notes: string | null | undefined): string {
   return m && !/^(none|n\/a|not|undisclosed)/i.test(m[1]) ? normReq(m[1]) : '';
 }
 
-/** Highest posted base pay in dollars, from the lead's number or its text ("$120K–$150K"). */
-export function baseTop(l: Pick<Lead, 'basePay' | 'baseMax'>): number | null {
-  if (typeof l.baseMax === 'number' && l.baseMax > 0) return l.baseMax;
+export const isHourly = (pay: string) => /\/\s*h(ou)?r\b|per hour|hourly|\/hour/i.test(pay || '');
+/** Highest posted hourly rate, from text like "$65–$80/hr" (null when the pay isn't hourly). */
+export function hourlyTop(l: Pick<Lead, 'basePay' | 'baseMax'>): number | null {
   const txt = String(l.basePay || '');
+  if (!isHourly(txt)) return null;
+  if (typeof l.baseMax === 'number' && l.baseMax > 0 && l.baseMax < 1000) return l.baseMax;
+  const nums = [...txt.matchAll(/\$?\s*(\d{1,3}(?:\.\d+)?)(?![\d,kK])/g)].map(m => Number(m[1])).filter(n => n >= 10 && n < 1000);
+  return nums.length ? Math.max(...nums) : null;
+}
+/** Highest posted annual base pay in dollars, from the lead's number or its text ("$120K–$150K"). Null for hourly pay. */
+export function baseTop(l: Pick<Lead, 'basePay' | 'baseMax'>): number | null {
+  const txt = String(l.basePay || '');
+  if (isHourly(txt)) return null;
+  if (typeof l.baseMax === 'number' && l.baseMax >= 1000) return l.baseMax;
   if (!txt || /undisclosed/i.test(txt)) return null;
   const nums = [...txt.matchAll(/\$?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*([kK])?/g)].map(m => {
     const n = Number(m[1].replace(/,/g, '')); return m[2] ? n * 1000 : n;
   }).filter(n => n >= 1000);
   return nums.length ? Math.max(...nums) : null;
 }
-export const payFlag = (l: Lead, target: number) => { const top = baseTop(l); return top !== null && top < target ? `Posted base tops out at $${top.toLocaleString('en-US')}, below the $${target.toLocaleString('en-US')} target.` : null; };
+/** Why a posted range is below the pay minimum (annual base or hourly), or null. Missing pay is never below. */
+export function belowPay(l: Lead, year: number, hour?: number): string | null {
+  const h = hourlyTop(l);
+  if (h !== null) return hour && h < hour ? `Posted rate tops out at $${h}/hr, below the $${hour}/hr minimum.` : null;
+  const top = baseTop(l);
+  return top !== null && top < year ? `Posted base tops out at $${top.toLocaleString('en-US')}, below the $${year.toLocaleString('en-US')} minimum.` : null;
+}
 
 /** The existing JobPilot record for the same opening: employer + requisition ID, then official URL, then employer + title. */
 export function matchExisting(l: Lead, existing: Existing[]): { rec: Existing; by: 'requisition ID' | 'URL' | 'title' } | null {
@@ -91,7 +109,7 @@ export function matchExisting(l: Lead, existing: Existing[]): { rec: Existing; b
   return r ? { rec: r, by: 'title' } : null;
 }
 
-export type ClassifyOpts = { windowStart: string; max: number; payTarget: number };
+export type ClassifyOpts = { windowStart: string; max: number; payTarget: number; payTargetHourly?: number };
 
 /**
  * Decide each lead's fate, best rank first. Holds are leads a person must look at before anything is
@@ -104,11 +122,12 @@ export function classify(leads: Lead[], existing: Existing[], o: ClassifyOpts): 
   const sorted = [...leads].sort((a, b) => (a.rank || 99) - (b.rank || 99));
   for (const l of sorted) {
     const flags: string[] = [];
-    const pf = payFlag(l, o.payTarget); if (pf) flags.push(pf);
     if (!l.employer?.trim() || !l.title?.trim() || !l.url?.trim()) { out.push({ kind: 'hold', lead: l, reason: 'Missing employer, title or link.', flags }); continue; }
     if (isLinkedIn(l.url)) { out.push({ kind: 'hold', lead: l, reason: 'LinkedIn link: LinkedIn is not used. Needs the employer’s own posting.', flags }); continue; }
     if (isAggregator(l.url)) { out.push({ kind: 'hold', lead: l, reason: `Link is a job board (${host(l.url)}), not the employer’s site or application portal.`, flags }); continue; }
     if (l.availabilityConfirmed === false) { out.push({ kind: 'hold', lead: l, reason: 'Opening not confirmed on the employer’s site.', flags }); continue; }
+    const low = belowPay(l, o.payTarget, o.payTargetHourly);
+    if (low) { out.push({ kind: 'skip', lead: l, reason: low, flags }); continue; }
     if ((l.reasons || []).filter(r => String(r).trim()).length < 2) { out.push({ kind: 'hold', lead: l, reason: 'Fewer than two specific reasons for fit.', flags }); continue; }
     const undated = !/^\d{4}-\d{2}-\d{2}$/.test(String(l.postedDate || ''));
     if (undated && l.matchStrength !== 'strong') { out.push({ kind: 'skip', lead: l, reason: 'Undated posting and not a strong match.', flags }); continue; }
@@ -146,6 +165,7 @@ export function leadNotes(l: Lead, flags: string[], meta: { agent: string; runId
     `Posted: ${l.postedDate || 'Undisclosed'}`,
     `Found: ${meta.dateFound}`,
     `Location: ${l.location || 'not stated'} (${l.workArrangement || 'arrangement not stated'})`,
+    `Employment: ${l.employmentType || 'not stated'}`,
     `Base pay: ${l.basePay || 'Undisclosed'}${l.totalComp ? ` · Total comp (separate): ${l.totalComp}` : ''}`,
     `Closest benchmark: ${l.benchmark || 'not stated'}`,
     'Why you fit:',
@@ -181,6 +201,7 @@ export function parseLeads(v: unknown): { leads: Lead[]; problems: string[] } {
       postedDate: s('postedDate') || 'Undisclosed', dateFound: s('dateFound') || undefined,
       location: s('location'), workArrangement: s('workArrangement'),
       basePay: s('basePay') || 'Undisclosed', baseMax: typeof o.baseMax === 'number' ? o.baseMax : null, totalComp: s('totalComp') || null,
+      employmentType: s('employmentType') || null,
       benchmark: s('benchmark'), reasons: Array.isArray(o.reasons) ? o.reasons.map(r => String(r).trim()).filter(Boolean) : [],
       gap: s('gap'), matchStrength: s('matchStrength') || undefined,
       availabilityConfirmed: o.availabilityConfirmed === undefined ? undefined : o.availabilityConfirmed === true,
