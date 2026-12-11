@@ -157,12 +157,11 @@ export async function routineFinished(runId: string) {
   const agentName = (await readRoster()).agents.find(a => a.id === rt?.agentId)?.name ?? 'Agent';
   const ok = r.routine.outcome === 'success' || r.routine.outcome === 'held';
   const d = r.routine.dispatch;
+  // the task's state first, so the digest the inbox line rebuilds shows it finished
+  if (d) await setTask(d.planId, d.task, { state: ok ? 'done' : 'failed', runId, summary: r.routine.summary, endedAt: new Date().toISOString(), ...(ok ? {} : { reason: r.routine.note?.slice(0, 300) }) });
   await toInbox({ at: new Date().toISOString(), agentId: rt?.agentId ?? '', agentName, routineId: rt?.id, routineName: rt?.name, planId: d?.planId, task: d?.task, runId,
     status: ok ? 'done' : 'failed', summary: r.routine.summary ?? (ok ? 'Finished.' : r.routine.note ?? 'Failed.'), reportFile: r.routine.reportFile });
-  if (d) {
-    await setTask(d.planId, d.task, { state: ok ? 'done' : 'failed', runId, summary: r.routine.summary, endedAt: new Date().toISOString(), ...(ok ? {} : { reason: r.routine.note?.slice(0, 300) }) });
-    await advance(d.planId);
-  }
+  if (d) await advance(d.planId);
 }
 
 /**

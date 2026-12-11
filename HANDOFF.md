@@ -1,6 +1,34 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-10, v0.8.0)
+## Where things stand (2026-12-10 late, v0.9.1): career team
+- **Team (live in `~/.agent-hub/roster.json`)**, all assigned to JobPilot (Amanah) with their own sessions:
+  - **Rashid** `1af5c9a1`: Career orchestrator. Claude, session `24edcf8b…`.
+  - **Fahd** `ee24f786`: Hunter lead, outreach. Claude, `c9948a87…`. Reports to Rashid.
+  - **Nura** `40f174e5`: job scout. Codex, `01a261fd…`. Reports to Fahd.
+  - **Basira** `2139b7d1`: job curator. Codex, `01a2632a-5802-7cf3…`. Reports to Fahd.
+  - **Zayd** `1a979f96`: application specialist. Codex, `01a2632a-5802-7b21…`. Reports to Fahd.
+- **Routines** (briefs in `~/.agent-hub/routines/<id>/brief.md`):
+  - `rashid-plan` (orchestrator-plan): Claude → Codex.
+  - `nura-jobpilot` (unchanged search).
+  - `basira-curate` (max 5 picks): Codex → Claude.
+  - `zayd-apply` (max 5 per run, cap 5 submits a day, **`submit: false`, prepare only**): Codex → Claude.
+  - `fahd-outreach` (max 5 drafts, last 7 days): Claude → Codex.
+- **Nura's brief**: no longer asks her to pick for Zayd (the earlier copy is `brief.md.before-0.9.0`).
+- **Schedule**: only `com.agenthub.routine.rashid-plan` runs, daily at 08:00 ET. Rashid hands out Nura → Basira → Zayd → Fahd with `after`. Nura's own plist was booted out and moved to the Trash; her routine shows schedule disabled.
+- **Verified live (2026-12-10 22:35 ET)**: a message to Rashid ("hand Basira her shortlist only") came back with a dispatch block. The plan (source: message) started Basira's `basira-curate`; run `18c47c20` (gpt-6.2-astra) shortlisted 2 of 682 Saved jobs:
+  - Digital Media Solutions, AI Enablement Lead
+  - GoodLeap, Director, Servicing AI & Strategic Projects
+
+  It wrote 2/2 JobPilot timeline notes and a report with reasons, résumé angles and the jobs it passed over. The inbox and digest were written; the digest showed the task as still "started", which is fixed in 0.9.1.
+- **Not verified live**:
+  - Rashid's scheduled 8:00 plan.
+  - Nura dispatched by a plan.
+  - Zayd through JobPilot Autopilot (see blockers).
+  - Fahd's drafts.
+
+  All are covered by `tests/career-team.test.ts` (fake CLI, fake JobPilot DB, fake Autopilot).
+
+## Earlier state (2026-12-10, v0.8.0)
 - **Nura** (roster id `40f174e5`, Job search, default CLI Codex; defaults Codex gpt-6.2-astra, Claude claude-sonnet-5-5) is assigned to JobPilot (assignment `2f3f5bff`, Codex session `01a261fd…`). Her routine `nura-jobpilot` (Daily job search) has the full standing brief at `~/.agent-hub/routines/nura-jobpilot/brief.md`; ledger, reports and per-run inputs are in the same folder. Fallback order Codex → Claude → Gemini (automatic only for scheduled runs that fail on usage/rate limits).
 - First run `03dc366b` (started 17:06 ET by `launchctl kickstart` of the daily job, so trigger "schedule"; finished 21:21 ET, ~4 h 15 m, ~3.9 M input tokens mostly cached): success, window Nov 26 00:00 → Dec 10 17:06 ET. 4 added to JobPilot as Saved/source Nura (Softdocs AI Enablement Manager, Digital Media Solutions AI Enablement Lead, NextEra Strategic Projects Lead, InStride Director AI Capability Solutions), 13 skipped, 5 held (American Express Sunrise hybrid, Opensity, WAI, AmTrust, Oracle). Read back 4/4; JobPilot went 772 → 776 records, all four `created_at == updated_at`; they show on the hosted Pipeline and record pages. Session confirmed gpt-6.2-astra. Verified in her Codex session: web_search (search + open_page on Lever/Greenhouse/Paylocity/Workday/Oracle portals), reads of the JobPilot snapshot, ledger, résumé and benchmark files; shell network is blocked by the read-only sandbox (curl failed), so only Agent Hub writes to JobPilot.
 - Scope change (v0.8.1, 2026-12-10 evening): up to 50 leads per run (another agent curates the backlog); locations = U.S. remote open to, or hybrid/on-site in, MA, NC, TN, SC, GA, FL, VA, WV, KY, CT, TX, IL, OH; pay minimum $140k/yr base or $70/hr (below-minimum ranges skipped by Agent Hub, Undisclosed kept); full-time, or contract / contract-to-hire with ≥6 months before conversion. Routine: `maxLeads: 50`, `payTargetHourly: 70`. Previous brief kept nowhere else (diff in the session); JobPilot's answer bank still says salaryMinimum $125,000 / hourly $85 (used by Autopilot forms, not by Nura).
@@ -17,6 +45,8 @@
 - Not verified: Gemini/Antigravity confirmed model (not read; they show the requested model or "CLI default"); phone/touch controls; >6 agents per building.
 
 ## External blockers
+- **Zayd can't apply until the JobPilot that runs on :3004 has the new route.** The route merged in randy-schutt1/Job-tracker#11 (`main`), but `~/projects/apps/job-search-app` is checked out on `fix/applied-date-on-status-change` with local edits (`.claude/launch.json`, `.claude/settings.local.json`), and Agent Hub starts JobPilot from that checkout. Fix: in that folder, merge `main` into the branch (or finish that branch and switch to `main`), then restart JobPilot. Verify: `curl -s -X POST http://127.0.0.1:3004/api/agent/autopilot -H 'content-type: application/json' -H 'x-agent-hub: 1' -d '{"op":"status"}'` returns `{"ok":true,…}`. Then Roster Book → Team → Zayd → Run now (prepare only), and check the report.
+- **Turning on Zayd's submitting** (after one good prepare-only report): set `submit: true` on `zayd-apply` (`POST /api/routines {op:'save', routine:{…, submit:true}}`, or edit `~/.agent-hub/routines.json`).
 - **Gemini fallback for Nura needs `GEMINI_API_KEY`** (same steps as below). Until then a fallback chain stops after Claude. Antigravity is deliberately not a fallback: its CLI's plan mode refuses to read files and its default mode runs shell commands without asking (tested 2026-12-10), so it can't run read-only. Verify after adding the key: Roster Book → Nura → Run now → Gemini.
 - **Codex runs from Agent Hub are read-only** (`AGENT_HUB_CODEX_SANDBOX=read-only` in `.env.local`) because of the JobPilot audit. Remove that line for Codex agents that should edit files.
 - **Gemini agents need an API key.** Gemini CLI 0.42 refuses this Google account's sign-in (IneligibleTierError: "migrate to Antigravity"). To enable: create a key at https://aistudio.google.com/apikey, add `GEMINI_API_KEY=...` to `apps/agent-hub/.env.local`, restart Agent Hub. Verify: summon a Gemini agent in any building; the toast should show its reply (not "refused your Google sign-in"). Verified so far: with a fake key the run reaches "API key not valid", proving the override switches auth. Portal checkout runs from branch `codex/forge-resource-os` (42 commits ahead of `main`); the Agent Hub registration was committed there, matching earlier registrations.

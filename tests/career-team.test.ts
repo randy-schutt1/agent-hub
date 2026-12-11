@@ -172,6 +172,7 @@ describe('career team', () => {
     expect(inbox.map(e => e.agentName)).toEqual(['Rashid', 'Nura', 'Basira', 'Zayd', 'Fahd']);
     const digest = await fsp.readFile(path.join(home, 'team', 'digests', `${new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}.md`), 'utf8');
     expect(digest).toMatch(/Rashid’s plan/);
+    expect(digest).toMatch(/- 3\. Fahd: Outreach drafts — \*\*done\*\*/);
     expect(digest).toMatch(/\*\*Zayd\*\* · Apply · done: 1 submitted · 1 need you/);
 
     // the next day's Basira can't pick the same jobs again

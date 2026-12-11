@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.1 — 2026-12-10
+- Team digest: a finished task shows as done (its state is saved before the inbox line rebuilds the digest).
+
 ## 0.9.0 — 2026-12-10
 - **Career team**: agents have a role and a lead (`reportsTo`). A lead hands out work with a JSON block at the end of a planning run or of a reply; Agent Hub checks every task in code (own team only, that agent's routines, not paused, ordered with `after`, limits) and starts only what passes. Plans, an inbox of finished work and a daily digest live in `~/.agent-hub/team/`.
 - Routines are now split by kind (`lib/server/kinds/`): `jobpilot-leads` (unchanged), and new `orchestrator-plan` (Rashid), `jobpilot-curate` (Basira shortlists from the Saved backlog), `jobpilot-apply` (Zayd applies through JobPilot Autopilot and submits only what Autopilot reports ready, within a daily cap; can be prepare-only), `outreach-drafts` (Fahd saves drafts to JobPilot Materials; nothing is sent). Routines can be paused.
