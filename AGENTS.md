@@ -47,6 +47,11 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
   - Engine support added for it: `stage` on routine runs, kinds marked `inline` may run on Antigravity, and kinds marked `freshSession` start each job in a new conversation.
   - Test hooks: `AGENT_HUB_AGY_BIN`, `AGENT_HUB_YTDLP_BIN`, `AGENT_HUB_SCOUT_TRANSCRIBE`.
 
+- **Dawah research analysts** (kind `dawah-research`, `role`; `lib/server/kinds/dawah-research.ts`, checks `lib/dawah-research.ts`): today the Ethnographer (**Fahim**). A run takes the oldest Scout file in `research/inbox/` this routine hasn't read (ledger key = file name), plus the Scout's transcripts for its sources (Scout ledger link → `<store>/scout/media/<key>/segments.json`).
+  - Prompt: everything inline (Antigravity plan mode): the curriculum's mission, research rules, contracts and `agents/roles/<role>.md` (without its "paste the JSON" ending), then the Scout's records, the transcripts and the run brief.
+  - Checks in code: an Insight needs a type of that role and evidence IDs that exist (unknown IDs removed, none left → dropped). `several`/`pervasive` with evidence from one source becomes `one-source`. New excerpts must be numbered from the role's range (E101 for the Ethnographer) and be in a transcript (same check as the Scout).
+  - Writes `research/inbox/<date>-<role>-<run>.json` + `.md`. With nothing new it refuses before starting a CLI.
+
 ## Options (`.env.local`, optional)
 - `AGENT_HUB_WINDOW_HOURS` — how far back sessions count as agents (default 72).
 - `AGENT_HUB_PERMISSION_MODE` — passed to `claude --permission-mode` for runs started here. Unset = Claude Code's own default (tools that need approval are refused in headless runs).

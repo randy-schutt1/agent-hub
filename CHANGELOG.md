@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 — 2026-12-11
+- **Fahim, the Ethnographer** (`dawah-research`, role `ethnographer`): reads the Scout's newest records and the transcripts behind them (Gemini through Antigravity, everything in the prompt) and writes Insights in the curriculum's format: felt needs, beliefs, rhetorical patterns, bridge points, friction points and sensitivity flags.
+  - Agent Hub keeps an Insight only if its evidence exists, and marks it one-source when all its evidence comes from one sermon.
+  - New quotes are kept only if they are in a transcript.
+  - Each Scout file is read once.
+
 ## 0.11.1 — 2026-12-11
 - The routine watcher always runs the latest code: after `next dev` reloaded, a watcher started before the reload kept running old code, and the first Scout job's transcriptions waited until it stopped.
 
