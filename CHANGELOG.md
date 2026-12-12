@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0 — 2026-12-11
+- **Qayyim, the Dawah Director** (`dawah-director`, Claude), completing the 13-agent Haitian dawah curriculum team as lead of Naqib (Research Manager), Mudabbir (Strategy Manager), and Mushrif (Validation Manager):
+  - Reads end-to-end Meccan 4-theme coverage (`who-god-is`, `unseen`, `afterlife`, `prophets`), research/strategy/validation status, human-scholar holds, and escalations (`summarizeCurriculum`).
+  - Pre-dispatch gate (`filterDirectorPlan`) enforces chain of command (dispatches only `naqib-plan`, `mudabbir-plan`, `mushrif-plan` or messages to the three managers) and module readiness (blocks idle Strategy or scholar-held Validation).
+
 ## 0.24.0 — 2026-12-11
 - **Mushrif, the Validation Manager** (`dawah-validation-lead`, Gemini / Antigravity `gemini-4-neon-high`), lead of Mutqin, Baligh and Adib:
   - Reads the live validation board (`validationStates`) across the series, separating actionable queues from human-scholar holds (`awaiting-scholar`, `needs-scholar`), escalations (`validation-revise`, `needs-owner`), and published lessons (`lessons/`).
