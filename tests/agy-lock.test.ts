@@ -28,4 +28,13 @@ describe('Antigravity runs', () => {
     expect(args).not.toContain('auto');
     if (kind === 'message') expect(args[args.indexOf('--conversation') + 1]).toBe('conv-1');
   });
+
+  it('when it tries a shell command and answers nothing, the reply says what was refused', async () => {
+    vi.resetModules();
+    const { startRun, listRuns } = await import('@/lib/server/runs');
+    await startRun({ kind: 'message', agent: 'antigravity', buildingId: 'taqwa:haitian-dawah', cwd: home, text: 'Please run the shell command date.', sessionId: 'conv-1' });
+    for (let i = 0; i < 100 && (await listRuns()).some(r => r.status === 'running'); i++) await new Promise(r => setTimeout(r, 30));
+    const [r] = await listRuns();
+    expect(r).toMatchObject({ status: 'done', result: 'Agent Hub runs Antigravity search-only, so it wasn’t allowed to use Bash; nothing ran.' });
+  });
 });

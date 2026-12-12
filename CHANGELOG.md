@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.2 — 2026-12-11
+- When a locked Antigravity agent tries a shell command or a file edit, it is refused and may answer nothing. The reply now says what was refused instead of coming back blank (seen live: a message asking Rahhal to run `date`).
+
 ## 0.15.1 — 2026-12-11
 - **Antigravity is locked to search-only**: every Antigravity run Agent Hub starts now runs in plan mode in its sandbox (web search only, no shell, no file edits), whatever starts it: a chat message, a summon, an assignment or a routine. Before, messages and summons ran in Antigravity's default mode, which runs shell commands without asking. `AGENT_HUB_AGY_MODE` is gone. Antigravity agents can't read project files when messaged.
 

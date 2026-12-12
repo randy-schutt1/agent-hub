@@ -17,4 +17,5 @@ if (process.env.FAKE_AGY_FAIL_ONCE && stage === process.env.FAKE_AGY_FAIL_ONCE &
 }
 const f = `${process.env.FAKE_ANSWER_DIR}/${stage}.md`;
 const response = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : `ok:${stage}`;
+if (/run the shell command/.test(prompt)) { process.stdout.write(JSON.stringify({ conversation_id: conv, status: 'SUCCESS', response: '', denied_actions: [{ action: 'command', display_name: 'Bash' }] }) + '\n'); process.exit(0); }
 setTimeout(() => process.stdout.write(JSON.stringify({ conversation_id: conv, status: 'SUCCESS', response, duration_seconds: 1 }) + '\n'), 20);
