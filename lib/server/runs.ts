@@ -126,7 +126,11 @@ function parseOutputRaw(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'r
       if (j.error || (st && st !== 'SUCCESS')) {
         return { status: 'failed', result: String(j.error || `Antigravity ended with status ${st}.`).slice(0, 2000), newSessionId: cid };
       }
-      return { status: 'done', result: String(j.response ?? '').slice(0, RESULT_MAX), newSessionId: cid };
+      // locked to plan mode: a shell command or file edit it tried is refused, and it may then answer nothing
+      const denied = Array.isArray(j.denied_actions) ? (j.denied_actions as { display_name?: string; action?: string }[]).map(d => d.display_name || d.action).filter(Boolean) : [];
+      const answer = String(j.response ?? '').trim();
+      const note = denied.length ? `Agent Hub runs Antigravity search-only, so it wasn’t allowed to use ${[...new Set(denied)].join(', ')}; nothing ran.` : '';
+      return { status: 'done', result: (answer ? (note ? `${answer}\n\n(${note})` : answer) : note || 'Antigravity finished without an answer.').slice(0, RESULT_MAX), newSessionId: cid };
     }
     if (/authentication required|not authenticated|sign in/i.test(raw)) {
       return { status: 'failed', newSessionId: r.newSessionId, result: 'Antigravity CLI needs sign-in once. Run `agy` in a terminal to authenticate, then try again.' };
