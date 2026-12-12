@@ -1,5 +1,12 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-11 night, v0.19.0, branch `feat/org-chart`): org chart + desk visitors
+- **Built** (Phase 5 of the Technology Director org): org chart panel (Roster Book → Org, Guild Hall board, Guildmaster menu) and desk visitors, from round 2 of the mockup (`docs/mockups/org-chart-mockup-2.html`) and round 1's screens 2–3.
+- **Verified** on a worktree dev server (port 3041, scratch `AGENT_HUB_HOME`) with this Mac's real logs: Active/Idle filters, light and dark, a profile with real results, Go to the desk, the Guild Hall board, visitors (Hakam, Ammar, Imad) with hover cards. tsc, lint and all 145 tests pass.
+- **Not verified**: a visitor walking in or out while you watch (seen only already standing, and gone after finishing); the board on a phone.
+- **Known limits**: a dispatch with no `finished` flag that goes quiet for 15 min (a long tool call) shows as stopped until it writes again. "Sent by" falls back to the session's name when the Sahil/Ra'id skill call is older than the last 2 MB of a long log.
+- **Open**: persona refresh for Bayan, Imad, Ammar and Mizan in claude-skills (separate branch, owner sees it before merge).
+
 ## Where things stand (2026-12-11 night, v0.18.0): dawah research team (Naqib), Strategy team (Mudabbir, Murshid, Khatib)
 - **Mudabbir** `4b25c41b` (roster, Claude, default `claude-opus-5-5`; owner's pick), assignment `5b732c4b` in Haitian Dawah. Murshid and Khatib report to him. His persona run answered correctly: nothing to hand out until the first dossier.
   - `mudabbir-plan` (mode plan): Run now to hand out the Strategy team's work.
