@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0 — 2026-12-11
+- **Lisan, the Lexicographer** (`dawah-research`, role `lexicographer`): reads the Scout's records and transcripts, with the Vokabilè Islamik Ayisyen seed list and the team glossary so far. He proposes Glossary Entries: what each Kreyòl religious word means to this audience, and whether a dawah lesson should use it, use it with care, or avoid it (and what to use instead).
+  - Code keeps evidence only when the quote really contains the word, and checks every seed match against the list.
+  - New terms go into the team glossary `research/glossary.json`. Every entry is "proposed" until the Creole Linguist approves it.
+
 ## 0.13.0 — 2026-12-11
 - **Munsif, the Comparative Theologian** (`dawah-research`, role `comparative-theologian`): reads the Scout's records and transcripts and maps shared ground, divergences, the strongest Christian case, tensions in the text, arguments to avoid and Qur'anic themes.
   - Qur'an and hadith appear as references only, marked "(to verify)" for the Quranic Validator. An Insight that quotes their wording is dropped.

@@ -52,14 +52,16 @@ export type ScoutRoutine = Base & {
 /** Fahim and the other dawah research analysts: read the Scout's newest records (and their transcripts) and write checked Insights. */
 export type ResearchRoutine = Base & {
   kind: 'dawah-research';
-  role: 'ethnographer' | 'comparative-theologian';
+  role: 'ethnographer' | 'comparative-theologian' | 'lexicographer';
   /** model for CLIs without a model picker (Antigravity) */
   model?: string;
   /** the Scout routine whose records and transcripts this analyst reads */
   scoutRoutineId: string;
   maxNewExcerpts: number;
-  /** where the Scout's records are and where the results go (default: <building folder>/research/inbox) */
+  /** where the Scout's records are and where the results go (default: <building folder>/research/inbox); the team glossary sits beside it */
   inboxDir?: string;
+  /** the Lexicographer's seed list (default: <building folder>/reference/vokabile-seed.tsv) */
+  seedFile?: string;
 };
 export type Routine = LeadsRoutine | CurateRoutine | ApplyRoutine | OutreachRoutine | FollowupRoutine | PlanRoutine | ScoutRoutine | ResearchRoutine;
 export type RoutineKindName = Routine['kind'];

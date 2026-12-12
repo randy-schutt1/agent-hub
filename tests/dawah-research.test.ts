@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { checkInsights, quotedSpans, type ScoutRecords } from '@/lib/dawah-research';
+import { checkGlossary, checkInsights, mergeGlossary, parseSeed, quotedSpans, type ScoutRecords, type TeamGlossary } from '@/lib/dawah-research';
 import type { BatchSource } from '@/lib/scout';
 
 // The Ethnographer (Fahim): reads the Scout's newest records and their transcripts, writes Insights.
@@ -86,6 +86,42 @@ describe('checking the Comparative Theologian', () => {
   });
 });
 
+const SEED_TSV = 'phase\tcategory\tarabic\ttransliteration\tkreyol\texplanation\nFaz 1\tAqidah\tالله\tAllah\tAllah\tBondye\nFaz 2\tAqidah\tتوحيد\tTawhiid\tInite Bondye\tx\n';
+const LEX = {
+  agent: 'lexicographer',
+  glossary: [
+    { id: 'G301', term: 'lwa', variants: ['loa'], register: 'vodou', en: 'Vodou spirit', sense: 'spirits served in Vodou; demons in sermons', evidence: ['E1', 'E2'], dawah_use: 'avoid', instead: 'jinn (djinn)', seed_match: 'new' },
+    { id: 'G302', term: 'Bondye', register: 'general', en: 'God', sense: 'the word every Haitian uses', evidence: ['E1'], dawah_use: 'use', seed_match: 'Allah' },
+    { id: 'G303', term: 'Tawhiid', register: 'islamic', en: 'oneness of God', evidence: [], dawah_use: 'use-with-care', seed_match: 'Made up entry' },
+    { id: 'G304', term: 'lwa', evidence: ['E1'], dawah_use: 'avoid', instead: 'x' },
+    { id: 'G305', term: 'Sentespri', evidence: ['E1'], dawah_use: 'maybe' },
+  ],
+};
+describe('checking the Lexicographer', () => {
+  it('keeps only evidence that contains the word, checks the seed match, flags avoid without an alternative', () => {
+    const seeds = parseSeed(SEED_TSV);
+    expect(seeds.map(x => x.kreyol)).toEqual(['Allah', 'Inite Bondye']);
+    const r = checkGlossary(LEX, SCOUT, [], seeds, { maxNewExcerptsPerSource: 2 });
+    expect(r.entries.map(e => [e.id, e.evidence, e.seed_match, e.status])).toEqual([
+      ['G301', ['E1'], 'new', 'proposed'],             // E2 doesn't contain "lwa"
+      ['G302', [], 'Allah', 'proposed'],                // E1 doesn't contain "Bondye"; the seed match is real
+      ['G303', [], 'Inite Bondye', 'proposed'],         // the claimed match isn't in the seed list, but the term is (by transliteration)
+    ]);
+    expect(r.entries[1].notes).toMatch(/general usage/);
+    expect(r.rejected.map(x => x.id)).toEqual(['G304', 'G305']);
+    expect(r.notes.map(n => n.id)).toEqual(['G301', 'G302', 'G303', 'G303']);
+    expect(r.notes.find(n => n.note.includes('use-with-care without'))!.id).toBe('G303');
+  });
+  it('the team glossary gains new terms and remembers where old ones were seen again', () => {
+    const g: TeamGlossary = { version: 1, entries: [] };
+    const seeds = parseSeed(SEED_TSV);
+    const r = checkGlossary(LEX, SCOUT, [], seeds, { maxNewExcerptsPerSource: 2 });
+    expect(mergeGlossary(g, r.entries, 'a.json', 'r1')).toEqual({ added: 3, again: 0 });
+    expect(mergeGlossary(g, r.entries.slice(0, 1), 'b.json', 'r2')).toEqual({ added: 0, again: 1 });
+    expect(g.entries.map(e => [e.id, e.term, e.seen_in.map(x => x.file)])).toEqual([['G1', 'lwa', ['a.json', 'b.json']], ['G2', 'Bondye', ['a.json']], ['G3', 'Tawhiid', ['a.json']]]);
+  });
+});
+
 let home: string;
 async function mods() {
   vi.resetModules();
@@ -149,6 +185,28 @@ describe('the Ethnographer routine', () => {
     await m.runRoutine('fahim-ethnography');
     const runs = await settle(m);
     expect(runs[1].routine!.summary).toMatch(/from 2026-12-12-scout-bbbb2222\.json/);
+  });
+
+  it('the Lexicographer reads the seed list and the team glossary, and adds new terms to it', async () => {
+    const m = await mods();
+    const a = await m.createAgent({ name: 'Lisan', provider: 'antigravity', persona: 'Lexicographer.' });
+    const { assignment } = await m.reserveAssignment(a.id, 'taqwa:haitian-dawah', 'antigravity');
+    await fsp.writeFile(path.join(home, 'seed.tsv'), SEED_TSV);
+    await fsp.writeFile(path.join(home, 'glossary.json'), JSON.stringify({ version: 1, entries: [{ id: 'G1', key: 'bondye', term: 'Bondye', dawah_use: 'use', instead: null, seen_in: [] }] }));
+    await fsp.writeFile(path.join(home, 'answers', 'analysis.md'), `## New terms\n\n\`\`\`json\n${JSON.stringify(LEX)}\n\`\`\`\n`);
+    await m.upsertRoutine({ id: 'lisan-glossary', name: 'Glossary', kind: 'dawah-research', role: 'lexicographer', agentId: a.id, assignmentId: assignment.id, buildingId: 'taqwa:haitian-dawah',
+      providers: ['antigravity'], scoutRoutineId: 'rahhal-scout', maxNewExcerpts: 2, inboxDir: path.join(home, 'inbox'), seedFile: path.join(home, 'seed.tsv'), brief: '# Focus\nWords for the unseen.' });
+    await m.runRoutine('lisan-glossary');
+    const [r] = await settle(m);
+    expect(r.routine).toMatchObject({ outcome: 'success', counts: { entries: 3, newTerms: 2 } });
+    const args = JSON.parse(await fsp.readFile(path.join(home, 'args.analysis'), 'utf8')) as string[];
+    const p = args[args.indexOf('-p') + 1];
+    expect(p).toContain('# Your role: the Lexicographer');
+    expect(p).toContain('- Inite Bondye — Tawhiid — Aqidah'); // the seed list
+    expect(p).toContain('- Bondye: use');                    // the team glossary so far
+    expect(p).toContain('"glossary" and, if you added any');
+    const team = JSON.parse(await fsp.readFile(path.join(home, 'glossary.json'), 'utf8'));
+    expect(team.entries.map((e: { term: string }) => e.term)).toEqual(['Bondye', 'lwa', 'Tawhiid']);
   });
 
   it('the Comparative Theologian reads the same Scout file on his own, with his role file and rules', async () => {

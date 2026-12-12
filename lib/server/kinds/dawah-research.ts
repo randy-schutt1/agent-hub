@@ -6,7 +6,7 @@ import { readLedger, RoutineError, withLedger, type ResearchRoutine } from '../r
 import { mediaDir, segmentsOf } from '../scout';
 import { lastJsonBlock } from '../../leads';
 import { transcriptText, type BatchSource, type Segment } from '../../scout';
-import { checkInsights, ROLES, type ScoutRecords } from '../../dawah-research';
+import { checkGlossary, checkInsights, mergeGlossary, parseSeed, ROLES, type ScoutRecords, type TeamGlossary } from '../../dawah-research';
 import type { Kind } from './types';
 
 // The dawah curriculum's research analysts, starting with the Ethnographer (Fahim). A run takes the oldest
@@ -44,6 +44,16 @@ async function transcriptsFor(rt: ResearchRoutine, rec: ScoutRecords): Promise<B
   return out;
 }
 
+/** The Lexicographer's seed list (the curriculum's reference/vokabile-seed.tsv) and the team glossary so far. */
+async function glossaryInputs(rt: ResearchRoutine) {
+  const { folder, inbox } = inboxOf(rt);
+  const seedFile = rt.seedFile || (folder ? path.join(folder, 'reference', 'vokabile-seed.tsv') : '');
+  const seeds = parseSeed(await fsp.readFile(seedFile, 'utf8').catch(() => ''));
+  const teamFile = path.join(path.dirname(inbox), 'glossary.json');
+  const team: TeamGlossary = JSON.parse(await fsp.readFile(teamFile, 'utf8').catch(() => '{"version":1,"entries":[]}'));
+  return { seeds, team, teamFile, seedFile };
+}
+
 async function load(rt: ResearchRoutine, file: string) {
   const { inbox } = inboxOf(rt);
   const rec = JSON.parse(await fsp.readFile(path.join(inbox, file), 'utf8')) as ScoutRecords;
@@ -70,7 +80,14 @@ export const researchKind: Kind<ResearchRoutine> = {
       const x = transcriptText(t.segments!, Math.min(PER, room)); room = Math.max(2000, room - x.text.length);
       return `### ${t.sid}: ${t.title} (${t.transcript === 'machine-transcript' ? 'machine transcript, expect errors' : t.transcript})${x.cut ? ' — first part only' : ''}\n${x.text}`;
     });
-    return { extra: `${await read('shared/mission.md')}\n\n${await read('shared/research-rules.md')}\n\n${await read('contracts.md')}\n\n${role}
+    let lex = '';
+    if (R.output === 'glossary') {
+      const { seeds, team, seedFile } = await glossaryInputs(rt);
+      if (!seeds.length) throw new RoutineError(`The Lexicographer’s seed list is missing or empty (${seedFile}).`);
+      lex = `\n\n## Seed list: Vokabilè Islamik Ayisyen (${seeds.length} Islamic terms; Kreyòl — transliteration — section)\n${seeds.map(s => `- ${s.kreyol} — ${s.transliteration} — ${s.category}`).join('\n')}
+\n## Already in the team glossary (${team.entries.length})\n${team.entries.length ? team.entries.map(e => `- ${e.term}: ${e.dawah_use}${e.instead ? ` → ${e.instead}` : ''}`).join('\n') : '- none yet'}`;
+    }
+    return { extra: `${await read('shared/mission.md')}\n\n${await read('shared/research-rules.md')}\n\n${await read('contracts.md')}\n\n${role}${lex}
 
 ## The Scout's records (${file})
 \`\`\`json
@@ -101,7 +118,7 @@ ${c.brief.trim()}
 
 ## Your answer
 1. The short report your role file describes.
-2. Then, last, one fenced \`\`\`json block: the envelope from the data contracts with "agent": "${rt.role}", "brief", "date", "insights" and, if you added any, "excerpts". Nothing after it.`;
+2. Then, last, one fenced \`\`\`json block: the envelope from the data contracts with "agent": "${rt.role}", "brief", "date", "${R.output === 'glossary' ? 'glossary' : 'insights'}" and, if you added any, "excerpts". Nothing after it.`;
   },
 
   async finish(rt, r, text, c) {
@@ -110,6 +127,7 @@ ${c.brief.trim()}
     const block = lastJsonBlock(text);
     if ('error' in block) return { fail: `${R.title}’s answer had no usable JSON: ${block.error.replace('lead list', 'insight list')}` };
     const { rec, transcripts } = await load(rt, file);
+    if (R.output === 'glossary') return finishGlossary(rt, r.id, block, file, rec, transcripts, c);
     const res = checkInsights(block.json, rt.role, rec, transcripts, { maxNewExcerptsPerSource: rt.maxNewExcerpts });
     if (!res.insights.length) return { fail: `No usable insights${res.rejected.length ? `: ${res.rejected.slice(0, 6).map(x => `${x.id} ${x.reason}`).join('; ')}` : ''}.` };
     const { inbox } = inboxOf(rt);
@@ -128,3 +146,30 @@ ${c.brief.trim()}
     };
   },
 };
+
+/** The Lexicographer: checked entries to this run's file, new terms into the team glossary (research/glossary.json). */
+async function finishGlossary(rt: ResearchRoutine, runId: string, block: { json: unknown; report: string }, file: string, rec: ScoutRecords, transcripts: Awaited<ReturnType<typeof load>>['transcripts'], c: { today: string; agentName: string }) {
+  const { seeds, teamFile } = await glossaryInputs(rt);
+  const res = checkGlossary(block.json, rec, transcripts, seeds, { maxNewExcerptsPerSource: rt.maxNewExcerpts });
+  if (!res.entries.length) return { fail: `No usable glossary entries${res.rejected.length ? `: ${res.rejected.slice(0, 6).map(x => `${x.id} ${x.reason}`).join('; ')}` : ''}.` };
+  const { inbox } = inboxOf(rt);
+  const base = path.join(inbox, `${c.today}-${rt.role}-${runId}`);
+  const brief = (block.json as { brief?: unknown })?.brief;
+  await fsp.writeFile(`${base}.json`, JSON.stringify({ agent: rt.role, brief: typeof brief === 'string' ? brief : '', date: c.today, input: file, glossary: res.entries, excerpts: res.excerpts }, null, 2) + '\n');
+  // the team glossary: read fresh, add, write through a temp file
+  const team: TeamGlossary = JSON.parse(await fsp.readFile(teamFile, 'utf8').catch(() => '{"version":1,"entries":[]}'));
+  const m = mergeGlossary(team, res.entries, file, runId);
+  await fsp.writeFile(`${teamFile}.tmp`, JSON.stringify(team, null, 2) + '\n');
+  await fsp.rename(`${teamFile}.tmp`, teamFile);
+  const uses = ['use', 'use-with-care', 'avoid'].map(u => `${u} ${res.entries.filter(e => e.dawah_use === u).length}`).join(', ');
+  const fromSeed = res.entries.filter(e => e.seed_match !== 'new').length;
+  const checks = `## Agent Hub's checks\n- Read: ${file} (${rec.sources.length} sources, ${rec.excerpts.length} excerpts, ${transcripts.length} transcripts) and ${seeds.length} seed terms.\n- Entries kept: ${res.entries.length} (${uses}; ${fromSeed} match the seed list); new excerpts kept: ${res.excerpts.length}; dropped: ${res.rejected.length}.\n${res.rejected.map(x => `  - ${x.id}: ${x.reason}`).join('\n')}${res.notes.length ? `\n- Corrected or flagged:\n${res.notes.map(x => `  - ${x.id}: ${x.note}`).join('\n')}` : ''}\n- Team glossary (${path.basename(teamFile)}): ${m.added} new terms, ${m.again} seen again; ${team.entries.length} in all, all proposed until the Creole Linguist approves them.`;
+  await fsp.writeFile(`${base}.md`, `# The Lexicographer: run ${runId} (${c.today})\n\n${block.report}\n\n${checks}\n`);
+  const at = new Date().toISOString();
+  await withLedger(rt.id, l => { l.items = [...(l.items ?? []), { kind: rt.kind, key: file, runId, at, outcome: 'analyzed', data: { entries: res.entries.length, added: m.added } }]; });
+  return {
+    outcome: 'success' as const, counts: { entries: res.entries.length, newTerms: m.added, newExcerpts: res.excerpts.length, dropped: res.rejected.length, flagged: res.notes.length },
+    summary: `${res.entries.length} glossary entries from ${file} (${m.added} new terms)${res.rejected.length ? `, ${res.rejected.length} dropped` : ''}`,
+    body: `\n## Report (${c.agentName})\n\n${block.report}\n\n${checks}\n\nSaved: ${base}.json and .md; team glossary ${teamFile}\n`,
+  };
+}
