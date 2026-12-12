@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0 — 2026-12-11
+- **Adib, the Peer Reviewer** (`dawah-peer-review`, Claude): final Kreyòl review after Mutqin's Kreyòl back-check passes (`ready-for-peer-review`).
+  - Auto-starts 2 s after a passing back-check; enforces the 6-item checklist (`natural_kreyol`, `pastoral_tone`, `audience_fit`, `glossary_ok`, `spoken_flow`, `scripture_untouched`) in code, refuses Qur'an/hadith quotes from memory, validates section names/quotes on requested changes, and escalates to `needs-owner` after `maxRevisions`.
+  - On `approve`, writes `<draft>.peer.json/.md` and publishes the final Kreyòl lesson to `lessons/<id>-<slug>.md/.json` with full provenance (draft, validation, human scholar sign-off, Kreyòl, back-check, peer review). On `revise-creole`, loops back to Baligh and then Mutqin's back-check before reviewing again.
+
 ## 0.22.0 — 2026-12-11
 - **Provider Balance tab** (Roster Book → **Balance**): view live workload distribution across **Claude Code**, **Codex**, and **Antigravity** (plus **Gemini CLI** when used) with active routine counts, share bars, fallbacks, assignments, and agent defaults.
   - Click any subscription card or project filter to focus the matrix, then edit each agent's default CLI, chat assignment CLI, routine primary CLI, fallback chain (`+ Fallback`, reorder, remove), pause switch, and model inline.
