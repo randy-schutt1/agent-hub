@@ -65,6 +65,12 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
     - New terms are merged into `research/glossary.json` (the team glossary). A term seen again only gains a `seen_in` line; nothing is overwritten.
   - Writes `research/inbox/<date>-<role>-<run>.json` + `.md`. With nothing new it refuses before starting a CLI.
 
+- **Dawah Research Manager** (kind `dawah-research-lead`, `mode`; `lib/server/kinds/dawah-lead.ts`, checks `lib/dawah-lead.ts`): **Naqib**, the lead of Rahhal, Fahim, Munsif and Lisan (`reportsTo`). Inline prompt, so it runs on Antigravity.
+  - **plan** (`naqib-plan`): sees each research round (one Scout file: sources, topic coverage, which analyses are in, dossier or not), the last dossier's gaps and next Scout brief, the team inbox, his last plans and the team contract. He answers with the usual dispatch JSON: the Scout's routine with the round's brief as its `note`, analysts `after` it. A lead can't hand work to himself, so his dossier isn't in a plan.
+  - **dossier** (`naqib-dossier`): starts by itself (trigger `dispatch`) 2 s after an analyst's run finishes, once every role in `roles` has read a Scout file that has no dossier. After a dossier it looks for the next ready round.
+    - Checks: a finding needs `supports` IDs that exist in that round (S/E/I/G; unknown ones removed, none left → dropped). `strong` needs two sources or two analysts, else it becomes moderate. Conflicts keep only real IDs.
+    - Writes `research/dossiers/<scout file stem>.json` + `.md` (findings, conflicts, gaps, next Scout brief).
+
 ## Options (`.env.local`, optional)
 - `AGENT_HUB_WINDOW_HOURS` — how far back sessions count as agents (default 72).
 - `AGENT_HUB_PERMISSION_MODE` — passed to `claude --permission-mode` for runs started here. Unset = Claude Code's own default (tools that need approval are refused in headless runs).

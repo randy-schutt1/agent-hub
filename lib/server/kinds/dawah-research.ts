@@ -16,6 +16,9 @@ import type { Kind } from './types';
 // the evidence is one source, keeps new excerpts only if they are in a transcript, and writes
 // research/inbox/<date>-<role>-<run>.json and .md. Each Scout file is analysed once.
 
+/** A round may now have all its analyses: the Research Manager's dossier starts by itself (after this run is recorded). */
+const dossierLater = () => { setTimeout(() => { void import('./dawah-lead').then(m => m.maybeStartDossier()).catch(e => console.error('[agent-hub] dossier start', e)); }, 2000).unref?.(); };
+
 const TRANSCRIPTS = 450_000, PER = 25_000; // characters of transcript in the prompt
 
 const inboxOf = (rt: ResearchRoutine) => {
@@ -139,6 +142,7 @@ ${c.brief.trim()}
     await fsp.writeFile(`${base}.md`, `# ${R.title[0].toUpperCase()}${R.title.slice(1)}: run ${r.id} (${c.today})\n\n${block.report}\n\n${checks}\n`);
     const at = new Date().toISOString();
     await withLedger(rt.id, l => { l.items = [...(l.items ?? []), { kind: rt.kind, key: file, runId: r.id, at, outcome: 'analyzed', data: { insights: res.insights.length } }]; });
+    dossierLater();
     return {
       outcome: 'success', counts: { insights: res.insights.length, newExcerpts: res.excerpts.length, dropped: res.rejected.length, corrected: res.notes.length },
       summary: `${res.insights.length} insights from ${file}${res.rejected.length ? `, ${res.rejected.length} dropped` : ''}`,
@@ -167,6 +171,7 @@ async function finishGlossary(rt: ResearchRoutine, runId: string, block: { json:
   await fsp.writeFile(`${base}.md`, `# The Lexicographer: run ${runId} (${c.today})\n\n${block.report}\n\n${checks}\n`);
   const at = new Date().toISOString();
   await withLedger(rt.id, l => { l.items = [...(l.items ?? []), { kind: rt.kind, key: file, runId, at, outcome: 'analyzed', data: { entries: res.entries.length, added: m.added } }]; });
+  dossierLater();
   return {
     outcome: 'success' as const, counts: { entries: res.entries.length, newTerms: m.added, newExcerpts: res.excerpts.length, dropped: res.rejected.length, flagged: res.notes.length },
     summary: `${res.entries.length} glossary entries from ${file} (${m.added} new terms)${res.rejected.length ? `, ${res.rejected.length} dropped` : ''}`,
