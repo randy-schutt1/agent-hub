@@ -40,7 +40,7 @@
 - **Live checks (10:02 ET)**:
   - Zayd on Codex failed: Codex usage limit until **Dec 17, 8:50 AM**.
   - Zayd rerun on Claude (`e1069564`): success. The `confirm` call reached JobPilot (200); DMS and GoodLeap are still open in their tabs, so still needs-you.
-  - JobPilot's Apply browser is **not signed in to Gmail** (`/api/autopilot/inbox` → `signedIn: false`).
+  - JobPilot's Apply browser is **not signed in to Gmail**; Google refused the application account on this profile (see External blockers).
 - **Not verified live**:
   - Workday account creation / sign-in (no Workday job shortlisted yet).
   - The salary rule on a real form.
@@ -102,7 +102,11 @@
 
 ## External blockers
 - **Scout transcription needs free memory**: the Kreyòl Whisper model (~3 GB on MPS) did not load while Ollama's llama-server was holding ~13 GB. If a Scout job's transcriptions fail with "stopped after N min", quit Ollama and Run now again. Verify: the job's report lists "machine-transcript" sources.
-- **Gmail isn't signed in in JobPilot's Apply browser.** Nasih can't read replies, and Workday sites that confirm accounts by email will stop for Randy. Fix: in JobPilot's Apply browser (the Chrome window Autopilot opens), sign in to Gmail once with the account in the answer bank (`email`). Verify: `curl -s "http://127.0.0.1:3004/api/autopilot/inbox?q=newer_than:1d"` returns `"signedIn":true`.
+- **Gmail isn't signed in in JobPilot's Apply browser** (Randy retries in a few days, decided 2026-12-11). Nasih can't read replies, and Workday sites that confirm accounts by email stop for Randy.
+  - Why: Google refuses sign-in inside the automated Apply browser. In a normal Chrome on the same profile, the application account (answer bank `email`) got Google's "Couldn't sign you in … a device Google doesn't recognize" (2026-12-11 19:20 ET). brightwaveai@gmail.com did sign in there but is not the application address; Randy then signed out of all accounts, so the profile has no Google account now.
+  - Steps: quit Autopilot's Chrome (only its pid: `pgrep -fl "user-data-dir=$HOME/.jobpilot/browser-profile"`, the one with `--disable-field-trial-config`), then open a normal Chrome on the same profile with the same keychain flags (without them Autopilot can't read the cookies): `open -na "Google Chrome" --args --user-data-dir="$HOME/.jobpilot/browser-profile" --use-mock-keychain --password-store=basic https://mail.google.com`. Randy signs in with the application address, waits for the inbox, quits with ⌘Q. Never change Autopilot's automation flags to get past Google.
+  - Fallback if Google keeps refusing: Randy forwards the application address to brightwaveai@gmail.com (Gmail settings, his own step) and signs brightwaveai into the profile; forwarded mail keeps the original sender.
+  - Verify: `curl -s -H 'x-agent-hub: 1' "http://127.0.0.1:3004/api/autopilot/inbox?q=newer_than:1d"` returns `"signedIn":true` and `account` names the application address. Note: the inbox route and the Workday verification step open `/mail/u/0/` (the first signed-in account).
 - **Codex usage limit until Dec 17, 8:50 AM.** Nura, Basira and Zayd start on Codex. Dispatched/scheduled runs fall back to Claude on the quota error; runs started by hand need "Run now → Claude". Nothing to do; verify after Dec 17 that runs start on Codex again.
 - (Resolved 2026-12-10 22:40 ET) JobPilot's checkout (`fix/applied-date-on-status-change`) was fast-forwarded to `main` (0 own commits; 3 new from main incl. the route; not pushed; its uncommitted `.claude/` edits and untracked HANDOFF.md untouched). JobPilot lint + 345 tests pass; started with `./start.sh` on 127.0.0.1:3004; `status` op → `{"ok":true}`, no header → 403.
 - **Turning on Zayd's submitting** (after one good prepare-only report): set `submit: true` on `zayd-apply` (`POST /api/routines {op:'save', routine:{…, submit:true}}`, or edit `~/.agent-hub/routines.json`).
