@@ -28,6 +28,8 @@ export type Item = {
   note?: string; pid?: number; startedAt?: string;
   /** transcription attempts so far, and when a retry may start */
   tries?: number; notBefore?: string;
+  /** blocks of audio the transcriber had saved when its last attempt ended (scripts/transcribe-kreyol.py resumes after them) */
+  savedBlocks?: number;
 };
 export type Batch = {
   id: string; routineId: string; searchRunId: string; sessionId?: string; provider: Provider; model?: string;
@@ -161,10 +163,11 @@ const MAX_TRIES = 3, MAX_RETRIES = 2;
 const waitMs = () => Number(process.env.AGENT_HUB_SCOUT_RETRY_MS ?? 180e3);
 const later = () => new Date(Date.now() + waitMs()).toISOString();
 
-/** A transcription failed: try again later when the reason may pass, else leave it failed. */
-function failItem(it: Item, note: string) {
-  it.tries = (it.tries ?? 0) + 1;
-  if (passing(note) && it.tries < MAX_TRIES) Object.assign(it, { state: 'queued', note: `retrying: ${note}`, notBefore: later(), pid: undefined });
+/** A transcription failed: try again later when the reason may pass, else leave it failed. An attempt that saved new blocks
+ *  (`progressed`) doesn't count against the limit: the next one resumes where it stopped, so it always gets further. */
+function failItem(it: Item, note: string, progressed = false) {
+  if (!progressed) it.tries = (it.tries ?? 0) + 1;
+  if (passing(note) && (it.tries ?? 0) < MAX_TRIES) Object.assign(it, { state: 'queued', note: `retrying: ${note}`, notBefore: later(), pid: undefined });
   else Object.assign(it, { state: 'failed', note, pid: undefined });
 }
 
@@ -183,6 +186,14 @@ function startTranscription(it: Item): number | undefined {
   } finally { fs.closeSync(fd); }
 }
 
+/** What the transcriber has saved so far (<dir>/transcript.json.partial.json): blocks done, of how many, and minutes. */
+async function savedSoFar(it: Item) {
+  try {
+    const p = JSON.parse(await fsp.readFile(path.join(it.dir, 'transcript.json.partial.json'), 'utf8')) as { done: number; cuts: number[] };
+    return { done: p.done, total: p.cuts.length - 1, min: Math.round(p.cuts[p.done] / 16000 / 60), of: Math.round(p.cuts[p.cuts.length - 1] / 16000 / 60) };
+  } catch { return null; }
+}
+
 async function logTail(it: Item) {
   const t = await fsp.readFile(path.join(it.dir, 'transcribe.log'), 'utf8').catch(() => '');
   return t.trim().split('\n').filter(l => l.trim() && !/warn/i.test(l)).slice(-2).join(' / ').slice(0, 300) || 'no output';
@@ -199,10 +210,14 @@ export async function tickScout(): Promise<void> {
     for (const b of x.batches) for (const it of b.items) {
       if (it.state !== 'transcribing') continue;
       const out = path.join(it.dir, 'transcript.json');
+      const saved = await savedSoFar(it);
       if (it.pid && alive(it.pid)) {
+        if (saved) it.note = `transcribing: ${saved.min} of ${saved.of} min saved`;
         if (Date.now() - Date.parse(it.startedAt!) > limitMs(it)) {
           try { process.kill(-it.pid, 'SIGTERM'); } catch { try { process.kill(it.pid, 'SIGTERM'); } catch { /* gone */ } }
-          failItem(it, `transcription stopped after ${Math.round(limitMs(it) / 60e3)} min (the Mac may be short on memory)`);
+          const progressed = !!saved && saved.done > (it.savedBlocks ?? 0);
+          if (saved) it.savedBlocks = saved.done;
+          failItem(it, `transcription stopped after ${Math.round(limitMs(it) / 60e3)} min (the Mac may be short on memory)${saved ? `; ${saved.min} of ${saved.of} min saved, the next try resumes there` : ''}`, progressed);
         }
         continue;
       }
@@ -212,7 +227,7 @@ export async function tickScout(): Promise<void> {
       if (segs.length) {
         await fsp.writeFile(path.join(it.dir, 'segments.json'), JSON.stringify(segs));
         await fsp.writeFile(path.join(it.dir, 'kind.txt'), 'machine-transcript');
-        Object.assign(it, { state: 'ready', transcript: 'machine-transcript', pid: undefined, notBefore: undefined });
+        Object.assign(it, { state: 'ready', transcript: 'machine-transcript', pid: undefined, notBefore: undefined, note: undefined });
       } else failItem(it, `transcription failed: ${await logTail(it)}`);
     }
     // 2) the next transcription, if none is running

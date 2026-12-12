@@ -193,3 +193,26 @@ describe('the Scout after a network outage', () => {
     } finally { delete process.env.FAKE_AGY_FAIL_ONCE; delete process.env.AGENT_HUB_SCOUT_RETRY_MS; }
   });
 });
+
+describe('a transcription stopped for time', () => {
+  it('resumes from its saved blocks on each retry, and attempts that saved more don’t use up the retries', async () => {
+    await fsp.writeFile(path.join(home, 'fixtures.json'), JSON.stringify({ ...FIXTURES, slow: { [Y('kreyol1')]: 5 } }));
+    Object.assign(process.env, { AGENT_HUB_SCOUT_RETRY_MS: '0', AGENT_HUB_SCOUT_TIME_FACTOR: '0.0001' }); // the limit becomes ~0.7 s
+    try {
+      const m = await mods();
+      await setup(m);
+      await m.runRoutine('rahhal-scout');
+      let note = '';
+      for (let i = 0; i < 300 && !note; i++) {
+        await m.finishRoutineRuns(); await m.tickScout();
+        note = (await m.readBatches()).batches[0]?.items.find(x => x.url === Y('kreyol1') && x.state === 'transcribing' && /saved/.test(x.note ?? ''))?.note ?? '';
+        await new Promise(r => setTimeout(r, 30));
+      }
+      expect(note).toMatch(/^transcribing: \d of 5 min saved/);
+      await settle(m, 30_000);
+      const it = (await m.readBatches()).batches[0].items.find(x => x.url === Y('kreyol1'))!;
+      expect(it).toMatchObject({ state: 'ready', transcript: 'machine-transcript', savedBlocks: 4 }); // 5 attempts, more than MAX_TRIES (3)
+      expect(it.tries ?? 0).toBe(0);
+    } finally { delete process.env.AGENT_HUB_SCOUT_RETRY_MS; delete process.env.AGENT_HUB_SCOUT_TIME_FACTOR; }
+  });
+});

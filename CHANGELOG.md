@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1 — 2026-12-12
+- **The Scout's Kreyòl transcriber saves as it goes.** It works in blocks of about 2 minutes of audio, each cut at a quiet moment, and saves after every block. A transcription stopped for time (the Mac short on memory) resumes from its last saved block instead of starting over, so a stop loses at most one block. Before, nothing was saved until the end: the first Scout job lost three attempts of 111 minutes each on one sermon.
+- An attempt that saved new blocks no longer counts against the 3 tries. While a transcription runs, the job shows how many minutes are saved.
+
 ## 0.25.0 — 2026-12-11
 - **Qayyim, the Dawah Director** (`dawah-director`, Claude), completing the 13-agent Haitian dawah curriculum team as lead of Naqib (Research Manager), Mudabbir (Strategy Manager), and Mushrif (Validation Manager):
   - Reads end-to-end Meccan 4-theme coverage (`who-god-is`, `unseen`, `afterlife`, `prophets`), research/strategy/validation status, human-scholar holds, and escalations (`summarizeCurriculum`).
