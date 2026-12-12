@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0 — 2026-12-11
+- **Mutqin, the Quranic Validator** (`dawah-validate`, Claude): checks every `ready-for-validation` English draft before the human scholar, and back-checks the Kreyòl transcreation after the Creole Linguist.
+  - **Approved text from code, never memory:** English Qur'an ayahs are read from `quran-creole-translation-platform/lib/reference/en-saheeh.json` (Saheeh International) and spliced into `<draft>.validated.json/.md` in code. Imam-approved Kreyòl and Uthmani Arabic are read (`GET` only) from Supabase `quran_ht`, strictly filtering to approved statuses (`ai_drafted` and `awaiting_review` are never treated as approved). Any unresolved Qur'an reference and every `[HADITH …]` placeholder stays untouched and flagged. Any Validator output quoting Qur'an or hadith wording not supplied by code is refused.
+  - **Human scholar gate:** passing English validation stops at `awaiting-scholar`. No agent writes `<draft>.scholar.json`; sign-off is recorded by the owner (directly or via localhost `POST /api/dawah/scholar` with `x-agent-hub: 1`), requiring exact draft + validation run match and every unresolved reference handled.
+  - **Kreyòl back-check:** verifies verbatim match against imam-approved Kreyòl (or scholar `creole_overrides`), rejects unapproved Kreyòl Qur'an paraphrases (`revise-creole`), and holds unapproved ayahs with intact placeholders at `needs-scholar`.
+
 ## 0.19.0 — 2026-12-11
 - **Org chart of the Technology Director** (Roster Book → **Org**, or the new **Org chart** board in the Guild Hall, or the Guildmaster's menu): Ra'id, Sahil and the 18 roles of the claude-skills org in their departments, each with a headshot.
   - **Active now / Idle / All**: who is working, in which project, for how long and who sent them; everyone else fades back. Click a person for their job, model, what they write and their recent work with each run's result; **Go to the desk** takes you to the session they work for.
