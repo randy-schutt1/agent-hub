@@ -10,6 +10,7 @@ import { planKind } from './orchestrator-plan';
 import { scoutKind } from './dawah-scout';
 import { researchKind } from './dawah-research';
 import { leadKind } from './dawah-lead';
+import { strategyKind } from './dawah-strategy';
 
 // Every routine kind Agent Hub can run. A routine's `kind` picks its handler here.
 const KIND: Record<RoutineKindName, Kind<never>> = {
@@ -22,6 +23,7 @@ const KIND: Record<RoutineKindName, Kind<never>> = {
   'dawah-scout': scoutKind as Kind<never>,
   'dawah-research': researchKind as Kind<never>,
   'dawah-research-lead': leadKind as Kind<never>,
+  'dawah-strategy': strategyKind as Kind<never>,
 };
 
 export function kindOf<R extends Routine>(rt: R): Kind<R> {
