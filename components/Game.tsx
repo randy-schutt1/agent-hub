@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import Travel from './Travel';
 import RosterBook from './RosterBook';
 import TeamToday from './TeamToday';
-import OrgChart from './OrgChart';
 
 type Engine = {
   places(): Place[]; towns(): { id: string; name: string }[]; agents(): AgentRow[];
@@ -27,16 +26,15 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
   const [travel, setTravel] = useState<Snap | null>(null);
   const [roster, setRoster] = useState<{ focus: string | null } | null>(null);
   const [team, setTeam] = useState<{ leadId: string; agentKey: string } | null>(null);
-  const [org, setOrg] = useState(false);
   const travelRef = useRef(false); // true while a React overlay owns the keyboard
-  useEffect(() => { travelRef.current = !!travel || !!roster || !!team || org; }, [travel, roster, team, org]);
+  useEffect(() => { travelRef.current = !!travel || !!roster || !!team; }, [travel, roster, team]);
   const teamRef = useRef((leadId: string, agentKey: string) => { travelRef.current = true; setTeam({ leadId, agentKey }); });
-  const openOrg = () => { travelRef.current = true; setRoster(null); setOrg(true); };
-  const orgRef = useRef(openOrg);
-  useEffect(() => { orgRef.current = openOrg; });
   const openRoster = (focus?: string | null) => { travelRef.current = true; setRoster({ focus: focus ?? null }); };
   const rosterRef = useRef(openRoster);
   useEffect(() => { rosterRef.current = openRoster; });
+  const openOrg = () => openRoster('org');
+  const orgRef = useRef(openOrg);
+  useEffect(() => { orgRef.current = openOrg; });
   const openTravel = () => { const e = eng.current; if (e) { travelRef.current = true; setTravel({ places: e.places(), towns: e.towns(), agents: e.agents() }); } };
   const openRef = useRef(openTravel);
   useEffect(() => { openRef.current = openTravel; });
@@ -98,10 +96,8 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
           onGoAgent={id => { setRoster(null); eng.current?.warpToAgent(id); }}
           onGoBuilding={id => { setRoster(null); eng.current?.warpTo(id); }}
           onChanged={() => eng.current?.refresh()}
-          onOrg={openOrg}
         />
       )}
-      {org && <OrgChart onClose={() => setOrg(false)} onGoDesk={id => { setOrg(false); eng.current?.warpToAgent(id); }} />}
       {team && (
         <TeamToday
           leadId={team.leadId}
