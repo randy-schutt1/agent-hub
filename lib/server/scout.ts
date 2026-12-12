@@ -6,7 +6,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { alive, readJson, storeDir, withJson } from './store';
-import { patchRun, type RoutineRunInfo } from './runs';
+import { listRuns, patchRun, type RoutineRunInfo } from './runs';
 import type { Provider } from '../attribution';
 import { capPerSpeaker, parseJson3, pickCaptions, sourceKey, type Candidate, type Segment, type TranscriptKind } from '../scout';
 
@@ -26,17 +26,24 @@ export type Item = {
   /** ready: has words (or never will); queued/transcribing: waiting on the Kreyòl model; failed/skipped: no words, with a note */
   state: 'ready' | 'queued' | 'transcribing' | 'failed' | 'skipped';
   note?: string; pid?: number; startedAt?: string;
+  /** transcription attempts so far, and when a retry may start */
+  tries?: number; notBefore?: string;
 };
 export type Batch = {
   id: string; routineId: string; searchRunId: string; sessionId?: string; provider: Provider; model?: string;
   trigger: RoutineRunInfo['trigger']; dispatch?: RoutineRunInfo['dispatch']; input?: string;
   createdAt: string; items: Item[];
   state: 'working' | 'excerpting' | 'done'; excerptRunId?: string; note?: string;
+  /** excerpt runs that failed so far, and when the next may start */
+  retries?: number; retryAfter?: string;
 };
 type Batches = { version: 1; batches: Batch[] };
 const SPEC = { name: 'scout/batches', empty: (): Batches => ({ version: 1, batches: [] }), valid: (v: unknown): v is Batches => !!v && Array.isArray((v as Batches).batches) };
 export const readBatches = () => readJson(SPEC);
-export const withBatches = <T,>(fn: (b: Batches) => T | Promise<T>) => withJson(SPEC, async b => { const r = await fn(b); b.batches = b.batches.slice(-50); return r; });
+export async function withBatches<T>(fn: (b: Batches) => T | Promise<T>) {
+  await fsp.mkdir(path.join(storeDir(), 'scout'), { recursive: true }); // its lock file lives there, before any job exists
+  return withJson(SPEC, async b => { const r = await fn(b); b.batches = b.batches.slice(-50); return r; });
+}
 
 export const mediaDir = (key: string) => path.join(storeDir(), 'scout', 'media', key.replace(/[^a-zA-Z0-9_-]+/g, '_'));
 const ytdlp = () => process.env.AGENT_HUB_YTDLP_BIN || (fs.existsSync('/opt/homebrew/bin/yt-dlp') ? '/opt/homebrew/bin/yt-dlp' : 'yt-dlp');
@@ -148,6 +155,19 @@ export async function createBatch(b: Omit<Batch, 'id' | 'createdAt' | 'state'>):
 export async function scoutBusy() { return (await readBatches()).batches.some(b => b.state !== 'done'); }
 export async function workingBatch(routineId: string) { return (await readBatches()).batches.find(b => b.routineId === routineId && b.state !== 'done'); }
 
+/** A failure that may pass: no network (a Mac just woken, Wi-Fi down), a sign-in that couldn't refresh offline, memory, a stall. */
+export const passing = (note = '') => /resolve|nodename nor servname|Unable to download|timed out|network|ENOTFOUND|ECONNRESET|ETIMEDOUT|authentication|out of memory|stopped after/i.test(note);
+const MAX_TRIES = 3, MAX_RETRIES = 2;
+const waitMs = () => Number(process.env.AGENT_HUB_SCOUT_RETRY_MS ?? 180e3);
+const later = () => new Date(Date.now() + waitMs()).toISOString();
+
+/** A transcription failed: try again later when the reason may pass, else leave it failed. */
+function failItem(it: Item, note: string) {
+  it.tries = (it.tries ?? 0) + 1;
+  if (passing(note) && it.tries < MAX_TRIES) Object.assign(it, { state: 'queued', note: `retrying: ${note}`, notBefore: later(), pid: undefined });
+  else Object.assign(it, { state: 'failed', note, pid: undefined });
+}
+
 /** How long one transcription may take before it is stopped: 3× the recording, at least 30 minutes. */
 const limitMs = (it: Item) => Math.max(30 * 60e3, 3 * (it.durationMin ?? 30) * 60e3) * Number(process.env.AGENT_HUB_SCOUT_TIME_FACTOR ?? 1);
 
@@ -182,7 +202,7 @@ export async function tickScout(): Promise<void> {
       if (it.pid && alive(it.pid)) {
         if (Date.now() - Date.parse(it.startedAt!) > limitMs(it)) {
           try { process.kill(-it.pid, 'SIGTERM'); } catch { try { process.kill(it.pid, 'SIGTERM'); } catch { /* gone */ } }
-          Object.assign(it, { state: 'failed', note: `transcription stopped after ${Math.round(limitMs(it) / 60e3)} min (the Mac may be short on memory)`, pid: undefined });
+          failItem(it, `transcription stopped after ${Math.round(limitMs(it) / 60e3)} min (the Mac may be short on memory)`);
         }
         continue;
       }
@@ -192,20 +212,34 @@ export async function tickScout(): Promise<void> {
       if (segs.length) {
         await fsp.writeFile(path.join(it.dir, 'segments.json'), JSON.stringify(segs));
         await fsp.writeFile(path.join(it.dir, 'kind.txt'), 'machine-transcript');
-        Object.assign(it, { state: 'ready', transcript: 'machine-transcript', pid: undefined });
-      } else Object.assign(it, { state: 'failed', note: `transcription failed: ${await logTail(it)}`, pid: undefined });
+        Object.assign(it, { state: 'ready', transcript: 'machine-transcript', pid: undefined, notBefore: undefined });
+      } else failItem(it, `transcription failed: ${await logTail(it)}`);
     }
     // 2) the next transcription, if none is running
     if (!x.batches.some(b => b.items.some(i => i.state === 'transcribing'))) {
-      const next = x.batches.filter(b => b.state === 'working').flatMap(b => b.items).find(i => i.state === 'queued');
+      const now = Date.now();
+      const next = x.batches.filter(b => b.state === 'working').flatMap(b => b.items).find(i => i.state === 'queued' && (!i.notBefore || Date.parse(i.notBefore) <= now));
       if (next) {
         const pid = startTranscription(next);
         Object.assign(next, pid ? { state: 'transcribing', pid, startedAt: new Date().toISOString() } : { state: 'failed', note: 'the transcription script didn’t start' });
       }
     }
-    // 3) jobs with nothing left to wait for move on to their excerpt run
+    // 3) a failed excerpt run: the job goes back to work (failed transcriptions with a passing reason
+    //    are tried again first), at most twice; then it ends with the reason
+    const runs = await listRuns();
     for (const b of x.batches) {
-      if (b.state === 'working' && b.items.every(i => i.state !== 'queued' && i.state !== 'transcribing')) { b.state = 'excerpting'; ready.push({ ...b }); }
+      if (b.state !== 'excerpting' || !b.excerptRunId) continue;
+      const r = runs.find(y => y.id === b.excerptRunId);
+      if (!r || r.status === 'running' || r.routine?.processed !== 'done' || r.routine.outcome !== 'failed') continue;
+      const why = r.routine.note || r.result || 'the excerpt run failed';
+      b.retries = (b.retries ?? 0) + 1;
+      if (b.retries > MAX_RETRIES || !passing(why)) { b.state = 'done'; b.note = `excerpt run failed${b.retries > 1 ? ` ${b.retries} times` : ''}; last: ${why.slice(0, 300)}`; continue; }
+      for (const it of b.items) if (it.state === 'failed' && passing(it.note) && (it.tries ?? 1) < MAX_TRIES) Object.assign(it, { state: 'queued', notBefore: undefined });
+      Object.assign(b, { state: 'working', excerptRunId: undefined, retryAfter: later(), note: `retry ${b.retries}: ${why.slice(0, 200)}` });
+    }
+    // 4) jobs with nothing left to wait for move on to their excerpt run
+    for (const b of x.batches) {
+      if (b.state === 'working' && b.items.every(i => i.state !== 'queued' && i.state !== 'transcribing') && (!b.retryAfter || Date.parse(b.retryAfter) <= Date.now())) { b.state = 'excerpting'; ready.push({ ...b }); }
     }
   });
 

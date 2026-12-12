@@ -170,3 +170,26 @@ describe('the Scout', () => {
     await expect(m.runRoutine('plan')).rejects.toThrow(/Antigravity can’t run this read-only/);
   });
 });
+
+describe('the Scout after a network outage', () => {
+  it('retries a transcription that failed on the network and an excerpt run whose sign-in couldn’t refresh', async () => {
+    await fsp.writeFile(path.join(home, 'fixtures.json'), JSON.stringify({ ...FIXTURES, failOnce: [Y('kreyol1')] }));
+    process.env.FAKE_AGY_FAIL_ONCE = 'excerpt';
+    process.env.AGENT_HUB_SCOUT_RETRY_MS = '0';
+    try {
+      const m = await mods();
+      await setup(m);
+      await m.runRoutine('rahhal-scout');
+      const runs = await settle(m, 30_000);
+      const ex = runs.filter(r => r.routine?.stage?.name === 'excerpt');
+      expect(ex.map(r => r.routine!.outcome)).toEqual(['failed', 'success']);
+      expect(ex[0].routine!.note).toMatch(/authentication failed/);
+      const b = (await m.readBatches()).batches[0];
+      expect(b).toMatchObject({ state: 'done', retries: 1 });
+      expect(b.items.find(i => i.url === Y('kreyol1'))).toMatchObject({ state: 'ready', transcript: 'machine-transcript', tries: 1 });
+      const file = (await fsp.readdir(path.join(home, 'inbox'))).find(f => f.endsWith('.json'))!;
+      const out = JSON.parse(await fsp.readFile(path.join(home, 'inbox', file), 'utf8'));
+      expect(out.excerpts.map((e: { id: string }) => e.id)).toEqual(['E1', 'E2']); // E1 needed the retried transcript
+    } finally { delete process.env.FAKE_AGY_FAIL_ONCE; delete process.env.AGENT_HUB_SCOUT_RETRY_MS; }
+  });
+});

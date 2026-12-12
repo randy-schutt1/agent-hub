@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1 — 2026-12-11
+- **Scout retries passing failures**. The first live job lost its records to a 3-hour network outage. Now:
+  - A transcription that fails on the network, on memory or by running too long is tried again (3 attempts, 3 minutes apart).
+  - An excerpt run that fails for such a reason (including Antigravity's sign-in not refreshing offline) puts the job back to work and runs again, at most twice. Before, the job stayed stuck.
+- Transcription works one 30-second window at a time: batches of four reached 24 GB of GPU memory on a 37-minute sermon.
+- The Scout's state folder is created before its first lock, so the watcher no longer fails on a fresh store.
+
 ## 0.12.0 — 2026-12-11
 - **Fahim, the Ethnographer** (`dawah-research`, role `ethnographer`): reads the Scout's newest records and the transcripts behind them (Gemini through Antigravity, everything in the prompt) and writes Insights in the curriculum's format: felt needs, beliefs, rhetorical patterns, bridge points, friction points and sensitivity flags.
   - Agent Hub keeps an Insight only if its evidence exists, and marks it one-source when all its evidence comes from one sermon.

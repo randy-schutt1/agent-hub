@@ -29,7 +29,8 @@ def main() -> int:
     t0 = time.time()
     pipe = pipeline("automatic-speech-recognition", model=MODEL, device=device, torch_dtype=dtype)
     # 30 s windows with timestamps: long audio is cut into chunks, and each segment keeps its time
-    res = pipe(audio, chunk_length_s=30, batch_size=4, return_timestamps=True,
+    # one 30 s window at a time: batches of 4 reached 24 GB on MPS for a 37-minute sermon (2026-12-11)
+    res = pipe(audio, chunk_length_s=30, batch_size=1, return_timestamps=True,
                generate_kwargs={"task": "transcribe"})
     segments = []
     for c in res.get("chunks") or []:

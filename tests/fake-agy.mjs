@@ -9,6 +9,12 @@ const prompt = args[args.indexOf('-p') + 1] ?? '';
 const stage = /stage: (\w+)/.exec(prompt)?.[1] ?? 'none';
 if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(`${process.env.FAKE_ARGS_FILE}.${stage}`, JSON.stringify(args));
 const conv = args.includes('--conversation') ? args[args.indexOf('--conversation') + 1] : randomUUID();
+if (process.env.FAKE_AGY_FAIL_ONCE && stage === process.env.FAKE_AGY_FAIL_ONCE && !fs.existsSync(`${process.env.FAKE_ANSWER_DIR}/.failed-${stage}`)) {
+  // like agy offline: the sign-in can't refresh, so it asks for a browser login and gives up
+  fs.writeFileSync(`${process.env.FAKE_ANSWER_DIR}/.failed-${stage}`, 'x');
+  process.stdout.write('Authentication required. Please visit the URL to log in:\nerror: authentication failed or timed out\n' + JSON.stringify({ conversation_id: '', status: 'ERROR', response: '', error: 'authentication failed or timed out' }) + '\n');
+  process.exit(1);
+}
 const f = `${process.env.FAKE_ANSWER_DIR}/${stage}.md`;
 const response = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : `ok:${stage}`;
 setTimeout(() => process.stdout.write(JSON.stringify({ conversation_id: conv, status: 'SUCCESS', response, duration_seconds: 1 }) + '\n'), 20);
