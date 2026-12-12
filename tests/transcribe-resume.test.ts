@@ -57,3 +57,15 @@ describe.skipIf(!ready)('the Kreyòl transcriber', () => {
     expect(out.segments.some((s: { text: string }) => s.text === 'stale')).toBe(false);
   });
 });
+
+describe('cutting Whisper’s repetition loops', () => {
+  it('keeps a phrase at most 3 times in a row, and leaves ordinary text alone', () => {
+    const cut = (t: string) => execFileSync('python3', ['-c', `import importlib.util,sys
+spec=importlib.util.spec_from_file_location('t', sys.argv[1]); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(m.collapse(sys.argv[2]))`, SCRIPT, t]).toString().trim();
+    // seen live on 2026-12-12: a 2-minute clip came back with this phrase dozens of times
+    expect(cut('Let me an fè bak. Let me an fè bak. Let me an fè bak. Let me an fè bak. Let me an fè bak. Let me tremble.')).toBe('Let me an fè bak. Let me an fè bak. Let me an fè bak. Let me tremble.');
+    expect(cut('Amen amen amen amen amen. Bondye bon, Bondye bon!')).toBe('Amen amen amen Bondye bon, Bondye bon!');
+    expect(cut('Jezi se Senyè. Jezi se Senyè. Jezi se Senyè.')).toBe('Jezi se Senyè. Jezi se Senyè. Jezi se Senyè.');
+  });
+});
