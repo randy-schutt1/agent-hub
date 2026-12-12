@@ -1,5 +1,11 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-11 night, v0.21.0): Haitian Creole Linguist (Baligh)
+- **Baligh** `0fe1c988` (roster, Claude, default `claude-opus-5-5`), assignment `7d50ba52` in Haitian Dawah. `reportsTo` will be set once the Validation Manager is built.
+  - Routine `baligh-creole` (`dawah-creole`, `maxRevisions` 2): starts by itself 2 s after `POST /api/dawah/scholar` sign-off or a `revise-creole` back-check from Mutqin. Never starts without a passing `checkScholarApproval` on `<draft>.scholar.json`; refuses to run if `quran_ht` is unreachable for lessons with Qur'an refs.
+  - Reads `research/glossary.json` and `reference/vokabile-seed.tsv`, splices verbatim imam-approved `quran_ht` Kreyòl (or scholar `creole_overrides`) into `[QURAN …]` placeholders in code, keeps unapproved ayahs as `[QURAN …]` placeholders, approves real glossary entries in `research/glossary.json`, writes `<draft>.ht.json/.md`, and schedules `mutqin-backcheck` 2 s later.
+  - **Not verified live yet:** persona run `a052e78f` failed with Claude's 5-hour usage limit (`resets 11pm (America/New_York)`), so Baligh's chat session isn't bound yet (Retry `a052e78f` after 11 PM ET; his routine uses `freshSession: true`). `baligh-creole` has not run live on a real scholar-approved draft yet (covered by `tests/dawah-creole.test.ts`).
+
 ## Where things stand (2026-12-11 night, v0.20.0): Quranic Validator (Mutqin) + human scholar gate
 - **Mutqin** `d7d49c2f` (roster, Claude, default `claude-opus-5-5`; owner's pick), assignment `dad9e584` in Haitian Dawah. Persona run `54efff9a` (`claude-opus-5-5`) answered in character and edited no files. `reportsTo` will be set once the Validation Manager is built.
   - `mutqin-validate` (`dawah-validate`, mode `english`): starts by itself 2 s after Mudabbir marks a draft `ready-for-validation`. Code fetches Saheeh International English (`quran-creole-translation-platform/lib/reference/en-saheeh.json`) and Uthmani Arabic + imam-approved Kreyòl status (`quran_ht`, `GET` only, approved statuses only), checks Mutqin's report (refuses any Qur'an/hadith wording quoted from memory), splices approved English Qur'an text in code into `<draft>.validated.json/.md`, keeps unresolved Qur'an refs and all `[HADITH …]` placeholders intact and flagged, and stops at `awaiting-scholar`.
