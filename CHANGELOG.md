@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.27.1 — 2026-12-12
+- **The Kreyòl transcriber no longer fills the Mac's memory.** Whisper fell into repetition loops ("Let me an fè bak" dozens of times) and grew to 24 GB on the GPU, which pushed the Mac into swap and slowed every transcription to a crawl. It now runs on the processor with an output limit per 30 s window, and cuts a phrase repeated more than 3 times in a row. Measured on a 2-minute clip: 0.7 GB and 2.3 min, against 24 GB and 13 min before. `AGENT_HUB_STT_DEVICE=mps` brings back the GPU (6.7 GB, 2.0 min with the limit).
+
 ## 0.27.0 — 2026-12-12
 - **Scout YouTube-first channel registry & deep / periodic discovery** (`dawah-scout`):
   - Persistent `reference/channels.json` + `.md` tracks every discovered channel (`priority`, `active`, `exhausted`, `skip`) and `queriesTried`. Channels that yield 0 usable videos move to `skip` (after 2 empty checks) and are never re-added.

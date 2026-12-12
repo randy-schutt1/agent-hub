@@ -11,6 +11,12 @@ saved block, so a stopped run loses at most one block. When every block is done,
 same way ({"model", "device", "seconds", "segments": [{"start", "end", "text"}]}) and the partial file is
 removed, so a half-written transcript never appears as <out>.
 
+Memory (measured 2026-12-12 on a 2-minute Kreyòl clip): on the GPU (MPS) with no output limit Whisper fell
+into a repetition loop and the process grew to 24 GB in minutes (13 min for 2 min of audio); with at most
+MAX_TOKENS tokens per 30 s window, the processor needed 0.7 GB and 2.3 min, the GPU 6.7 GB and 2.0 min. So it runs on the
+processor by default (AGENT_HUB_STT_DEVICE=mps to use the GPU), with that limit, and a phrase repeated more than
+MAX_REPEAT times in a row is cut to MAX_REPEAT.
+
 Test hook: AGENT_HUB_STT_FAKE=1 replaces the model with a stub that returns one segment per block
 (AGENT_HUB_STT_FAKE_SLEEP seconds each), so the saving and resuming can be tested without torch.
 """
@@ -22,6 +28,8 @@ import time
 
 MODEL = os.environ.get("AGENT_HUB_STT_MODEL", "jsbeaudry/whisper-medium-oswald")
 RATE = 16000
+MAX_TOKENS = int(os.environ.get("AGENT_HUB_STT_MAX_TOKENS", "200"))  # ~30 s of fast speech fits; a loop stops here
+MAX_REPEAT = 3
 BLOCK_S = float(os.environ.get("AGENT_HUB_STT_BLOCK_S", "120"))
 SEARCH_S = 3.0  # look this far either side of a block boundary for the quietest moment
 FRAME = RATE // 50  # 20 ms frames for the loudness search
@@ -49,6 +57,32 @@ def cut_points(samples):
     return cuts
 
 
+def collapse(text: str) -> str:
+    """Cut a phrase of 1-8 words repeated more than MAX_REPEAT times in a row (Whisper's loops) to MAX_REPEAT."""
+    words = text.split()
+    out, i = [], 0
+    while i < len(words):
+        for n in range(1, 9):
+            unit = [w.lower().strip(".,!?") for w in words[i:i + n]]
+            if len(unit) < n:
+                break
+            k = 1
+            while [w.lower().strip(".,!?") for w in words[i + k * n:i + (k + 1) * n]] == unit:
+                k += 1
+            if k > MAX_REPEAT:
+                out += words[i:i + n * MAX_REPEAT]
+                i += n * k
+                break
+        else:
+            out.append(words[i])
+            i += 1
+            continue
+        if len(unit) < n:
+            out.append(words[i])
+            i += 1
+    return " ".join(out)
+
+
 def save(path: str, data: dict):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -67,7 +101,9 @@ def load_pipe():
         return fake, "fake"
     import torch
     from transformers import pipeline
-    device = "mps" if torch.backends.mps.is_available() else "cpu"  # fp32: fp16 is unreliable for Whisper attention on MPS
+    device = os.environ.get("AGENT_HUB_STT_DEVICE") or "cpu"  # fp32 either way: fp16 is unreliable for Whisper attention on MPS
+    if device == "mps" and not torch.backends.mps.is_available():
+        device = "cpu"
     return pipeline("automatic-speech-recognition", model=MODEL, device=device, torch_dtype=torch.float32), device
 
 
@@ -97,15 +133,15 @@ def main() -> int:
         offset = a / RATE
         # 30 s windows with timestamps inside the block; one window at a time (batches of 4 reached 24 GB on MPS, 2026-12-11)
         res = pipe({"raw": samples[a:b].copy(), "sampling_rate": RATE}, chunk_length_s=30, batch_size=1, return_timestamps=True,
-                   generate_kwargs={"task": "transcribe"}) if device != "fake" else pipe({"raw": samples[a:b]})
+                   generate_kwargs={"task": "transcribe", "max_new_tokens": MAX_TOKENS}) if device != "fake" else pipe({"raw": samples[a:b]})
         found = []
         for c in res.get("chunks") or []:
             start, end = c.get("timestamp") or (None, None)
-            text = (c.get("text") or "").strip()
+            text = collapse((c.get("text") or "").strip())
             if text:
                 found.append({"start": round(offset + (start or 0), 2), "end": round(offset + end, 2) if end is not None else round(b / RATE, 2), "text": text})
         if not found and (res.get("text") or "").strip():
-            found.append({"start": round(offset, 2), "end": round(b / RATE, 2), "text": res["text"].strip()})
+            found.append({"start": round(offset, 2), "end": round(b / RATE, 2), "text": collapse(res["text"].strip())})
         state["segments"] += found
         state["done"] = i + 1
         state["seconds"] = round(state["seconds"] + (time.time() - t0), 1)
