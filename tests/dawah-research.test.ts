@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { checkInsights, type ScoutRecords } from '@/lib/dawah-research';
+import { checkInsights, quotedSpans, type ScoutRecords } from '@/lib/dawah-research';
 import type { BatchSource } from '@/lib/scout';
 
 // The Ethnographer (Fahim): reads the Scout's newest records and their transcripts, writes Insights.
@@ -51,6 +51,38 @@ describe('checking insights', () => {
     ]);
     expect(r.rejected.map(x => x.id)).toEqual(['E5', 'E102', 'I103', 'I104']);
     expect(r.notes.map(n => n.id)).toEqual(['I102', 'I105']);
+  });
+});
+
+describe('checking the Comparative Theologian', () => {
+  const T = {
+    insights: [
+      { id: 'I201', type: 'shared-ground', claim: 'God is one: Deuteronomy 6:4, repeated by Jesus in Mark 12:29.', evidence: [], external: ['Deuteronomy 6:4', 'Mark 12:29'], spread: 'pervasive', confidence: 'high', for_teaching: 'Open with the Shema.' },
+      { id: 'I202', type: 'divergence', claim: 'Pentecostal preaching holds Jesus is God; the Qur’an holds he is a messenger.', evidence: ['E1'], external: ['Qur’an 19:30'], spread: 'several', confidence: 'high' },
+      { id: 'I203', type: 'quran-theme', claim: 'God has no son: the Qur’an says "He neither begets nor is born, nor is there to Him any equivalent".', evidence: [], external: ['Qur’an 112:1-4'] },
+      { id: 'I204', type: 'quran-theme', claim: 'No soul bears another’s burden.', evidence: [], external: ['Qur’an 6:164', 'Sahih Muslim 2577 (to verify)'] },
+      { id: 'I205', type: 'quran-theme', claim: 'Direct access to God.', evidence: [], external: ['a nice idea'] },
+      { id: 'I206', type: 'strongest-case', claim: 'John 1:1 reads "In the beginning was the Word, and the Word was with God" in their Bible.', evidence: ['E1'], external: ['John 1:1'] },
+      { id: 'I207', type: 'divergence', claim: 'Atonement by blood versus no soul bearing another’s burden.', evidence: ['E1'], external: ['Qur’an 35:18'] },
+      { id: 'I208', type: 'felt-need', claim: 'Wrong role', evidence: ['E1'] },
+      { id: 'I209', type: 'weak-argument', claim: 'Saying Christians worship three gods backfires.', evidence: [], external: [] },
+    ],
+  };
+  it('keeps references, drops Qur’an wording and themes without a reference, flags unnamed Bible translations and unpaired divergences', () => {
+    const r = checkInsights(T, 'comparative-theologian', SCOUT, [], { maxNewExcerptsPerSource: 2 });
+    expect(r.insights.map(i => i.id)).toEqual(['I201', 'I202', 'I204', 'I206', 'I207']);
+    expect(r.insights[0]).toMatchObject({ spread: 'pervasive', by: 'comparative-theologian' }); // a doctrine shown by references keeps its spread
+    expect(r.insights[1]).toMatchObject({ spread: 'one-source', external: ['Qur’an 19:30 (to verify)'] });
+    expect(r.insights[2].external).toEqual(['Qur’an 6:164 (to verify)', 'Sahih Muslim 2577 (to verify)']);
+    expect(r.insights[3].confidence).toBe('low'); // quotes John 1:1 without naming the translation
+    expect(r.rejected.map(x => [x.id, x.reason.split(' (')[0].split(';')[0]])).toEqual([
+      ['I203', 'quotes Qur’an or hadith wording'], ['I205', 'quran-theme without a Qur’an reference in external'],
+      ['I208', 'type “felt-need” isn’t one of the Comparative Theologian’s'], ['I209', 'no evidence that exists in this set and no external reference'],
+    ]);
+    expect(r.notes.find(n => n.id === '(set)')!.note).toMatch(/2 divergences but only 1 strongest cases/);
+  });
+  it('finds quoted passages of six words or more', () => {
+    expect(quotedSpans('He said "one two three four five six" and “short one” and « un deux trois quatre cinq six sept »')).toEqual(['one two three four five six', 'un deux trois quatre cinq six sept']);
   });
 });
 
@@ -117,5 +149,26 @@ describe('the Ethnographer routine', () => {
     await m.runRoutine('fahim-ethnography');
     const runs = await settle(m);
     expect(runs[1].routine!.summary).toMatch(/from 2026-12-12-scout-bbbb2222\.json/);
+  });
+
+  it('the Comparative Theologian reads the same Scout file on his own, with his role file and rules', async () => {
+    const m = await mods();
+    const a = await m.createAgent({ name: 'Munsif', provider: 'antigravity', persona: 'Theologian.' });
+    const { assignment } = await m.reserveAssignment(a.id, 'taqwa:haitian-dawah', 'antigravity');
+    await fsp.writeFile(path.join(home, 'answers', 'analysis.md'), `## Shared ground\n\n\`\`\`json\n${JSON.stringify({ agent: 'comparative-theologian', insights: [
+      { id: 'I201', type: 'shared-ground', claim: 'God is one.', external: ['Deuteronomy 6:4'], spread: 'pervasive' }] })}\n\`\`\`\n`);
+    await m.upsertRoutine({ id: 'munsif-theology', name: 'Comparative theology', kind: 'dawah-research', role: 'comparative-theologian', agentId: a.id, assignmentId: assignment.id, buildingId: 'taqwa:haitian-dawah',
+      providers: ['antigravity'], scoutRoutineId: 'rahhal-scout', maxNewExcerpts: 2, inboxDir: path.join(home, 'inbox'), brief: '# Focus\nThe Trinity.' });
+    await m.runRoutine('munsif-theology');
+    const [r] = await settle(m);
+    expect(r.routine).toMatchObject({ outcome: 'success', counts: { insights: 1 } });
+    const args = JSON.parse(await fsp.readFile(path.join(home, 'args.analysis'), 'utf8')) as string[];
+    const p = args[args.indexOf('-p') + 1];
+    expect(p).toContain('You are Munsif, the Comparative Theologian');
+    expect(p).toContain('# Your role: the Comparative Theologian');
+    expect(p).toContain('Agent Hub marks each "(to verify)"');
+    expect(p).toContain('(from E201)');
+    const out = (await fsp.readdir(path.join(home, 'inbox'))).filter(f => f.includes('-comparative-theologian-'));
+    expect(out.sort().map(f => f.split('.').pop())).toEqual(['json', 'md']);
   });
 });

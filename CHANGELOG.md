@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 — 2026-12-11
+- **Munsif, the Comparative Theologian** (`dawah-research`, role `comparative-theologian`): reads the Scout's records and transcripts and maps shared ground, divergences, the strongest Christian case, tensions in the text, arguments to avoid and Qur'anic themes.
+  - Qur'an and hadith appear as references only, marked "(to verify)" for the Quranic Validator. An Insight that quotes their wording is dropped.
+  - A Bible quote must name its translation, or its confidence drops to low.
+  - Divergences left without a strongest case are reported.
+
 ## 0.12.1 — 2026-12-11
 - **Scout retries passing failures**. The first live job lost its records to a 3-hour network outage. Now:
   - A transcription that fails on the network, on memory or by running too long is tried again (3 attempts, 3 minutes apart).

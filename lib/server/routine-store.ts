@@ -52,7 +52,7 @@ export type ScoutRoutine = Base & {
 /** Fahim and the other dawah research analysts: read the Scout's newest records (and their transcripts) and write checked Insights. */
 export type ResearchRoutine = Base & {
   kind: 'dawah-research';
-  role: 'ethnographer';
+  role: 'ethnographer' | 'comparative-theologian';
   /** model for CLIs without a model picker (Antigravity) */
   model?: string;
   /** the Scout routine whose records and transcripts this analyst reads */
