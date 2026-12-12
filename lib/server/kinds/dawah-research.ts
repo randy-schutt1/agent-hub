@@ -93,6 +93,7 @@ ${c.extra}
 - Cite evidence by the IDs above (S…, E…) or your new excerpts. Agent Hub drops any Insight whose evidence isn't in this set, and marks it one-source if all its evidence comes from one source.
 - "external": only sources a web search showed you, as title + link, and say in the claim that they weren't opened.
 - Machine transcripts contain recognition errors; don't build a claim on a single garbled phrase.
+${R.rules.map(x => `- ${x}`).join('\n')}
 
 <run-brief>
 ${c.brief.trim()}
