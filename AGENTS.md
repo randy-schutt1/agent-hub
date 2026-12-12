@@ -79,7 +79,7 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
 - `GEMINI_API_KEY` — needed for Gemini agents. Gemini CLI refuses Google sign-in for individual accounts (IneligibleTierError, 2026-12-10), and its own `selectedType` setting outranks the environment, so runs started here also get `GEMINI_CLI_SYSTEM_SETTINGS_PATH` pointing at `~/.agent-hub/gemini-system-settings.json` (API-key auth for these runs only; `~/.gemini/settings.json` is never edited).
 - `AGENT_HUB_GEMINI_APPROVAL_MODE` — passed to `gemini --approval-mode`. Unset = Gemini's own default.
 - `AGENT_HUB_AGY_BIN` — path to the Antigravity CLI (`agy`) binary. Unset = checks `~/.local/bin/agy`, then `agy` on `PATH`. Install `agy` via `curl -fsSL https://antigravity.google/cli/install.sh | bash` (shares OS keyring sign-in with Antigravity App).
-- `AGENT_HUB_AGY_MODE` — passed to `agy --mode` (`accept-edits`, `auto`, `plan`). Unset = `agy`'s own default.
+- Antigravity runs are always `--mode plan --sandbox` (web search only, no shell, no file edits, no file reads), whatever starts them. `AGENT_HUB_AGY_MODE` was removed in 0.15.1.
 - `AGENT_HUB_AGY_MODEL` — passed to `agy --model`. Unset = `agy`'s own default.
 - `AGENT_HUB_STT_PYTHON` — Python for the Scout's Kreyòl transcription (default `~/projects/infrastructure/creole-stt/.venv/bin/python`). `AGENT_HUB_STT_MODEL` overrides the model id.
 
