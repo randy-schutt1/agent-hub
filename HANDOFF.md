@@ -1,6 +1,12 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11, v0.12.0): Dawah Scout (Rahhal) and Ethnographer (Fahim)
+## Where things stand (2026-12-11 evening, v0.12.1): Dawah Scout (Rahhal) and Ethnographer (Fahim)
+- **First Scout job (`a79e0960`) hit a network outage (about 15:00–18:00 ET; youtube.com didn't resolve)**:
+  - 3 audio downloads failed.
+  - Antigravity couldn't refresh its sign-in, so the excerpt run `4de4f537` failed ("authentication failed or timed out"). The sign-in worked again afterwards: checked live at 19:05.
+  - One transcription ran out of MPS memory (batch 4 reached 24 GB). One hit its 153-minute limit.
+  - Fixed in v0.12.1: retries for passing failures, batch size 1. The job resumed by itself after the merge: retry 1, 5 transcriptions re-queued at 19:10 ET.
+  - A watcher in the session that did this work starts Fahim's first run when the Scout's records land in `research/inbox/`. If that session is gone: Roster Book → Fahim → Run now.
 - **Fahim** `f891ad3d` (roster, Antigravity): Ethnographer of the Haitian dawah curriculum.
   - Assignment `e4829b9d` in Haitian Dawah. Routine `fahim-ethnography` (kind `dawah-research`, role `ethnographer`, `gemini-4-neon-high`, reads `rahhal-scout`'s records, max 2 new excerpts per source). Not scheduled.
   - Not run live yet: it needs the Scout's first file in `research/inbox/`, which waits on the first Scout job's transcriptions.
