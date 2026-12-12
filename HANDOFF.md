@@ -1,6 +1,9 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11 evening, v0.15.2): the dawah research team, led by Naqib
+## Where things stand (2026-12-11 evening, v0.16.0): the dawah research team (Naqib) and the Strategist (Murshid)
+- **Murshid** `62a2d0ab` (roster, Claude, default `claude-opus-5-5`), assignment `3aa92850` in Haitian Dawah. Reports to nobody yet (the Strategy Manager isn't built).
+  - Routine `murshid-strategy` (`dawah-strategy`): reads all dossiers, the team glossary and the current series. Writes curriculum `strategy/series.json` plus versions in `strategy/series/`.
+  - Not run live yet: a watcher in this session runs him after Naqib's first dossier.
 - **Naqib** `234111d6` (roster, Antigravity, `gemini-4-neon-high` — owner's pick over Claude), assignment `16937de8` in Haitian Dawah. Rahhal, Fahim, Munsif and Lisan report to him.
   - `naqib-plan` (mode plan): Run now to hand out the next research round (Scout with a brief, analysts after it).
   - `naqib-dossier` (mode dossier): starts by itself when all three analysts have read a round. Writes curriculum `research/dossiers/`.
