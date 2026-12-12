@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 — 2026-12-11
+- **Murshid, the Dawah Strategist** (`dawah-strategy`, Claude): turns the research dossiers and the team glossary into the series of lessons. Each lesson has its theme, goal, opening bridge, path, Qur'an references (to verify), Bible bridges, friction, cautions, words to use and avoid, the question it leaves, and the findings it rests on.
+  - Agent Hub keeps only lessons inside the Meccan Master Plan that rest on real findings, strips words the glossary says to avoid, and keeps every version of the series.
+
 ## 0.15.2 — 2026-12-11
 - When a locked Antigravity agent tries a shell command or a file edit, it is refused and may answer nothing. The reply now says what was refused instead of coming back blank (seen live: a message asking Rahhal to run `date`).
 

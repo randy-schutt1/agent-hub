@@ -71,6 +71,12 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
     - Checks: a finding needs `supports` IDs that exist in that round (S/E/I/G; unknown ones removed, none left → dropped). `strong` needs two sources or two analysts, else it becomes moderate. Conflicts keep only real IDs.
     - Writes `research/dossiers/<scout file stem>.json` + `.md` (findings, conflicts, gaps, next Scout brief).
 
+- **Dawah Strategist** (kind `dawah-strategy`; `lib/server/kinds/dawah-strategy.ts`, checks `lib/dawah-strategy.ts`): **Murshid** (Claude, research tools only, a new conversation per run).
+  - Reads every research dossier (labelled D1, D2… in file order), the team glossary, the current series, and the curriculum's mission and `agents/roles/dawah-strategist.md` (which holds the Lesson format). Answers with the series of lessons.
+  - Checks: a lesson is dropped when its theme isn't who-god-is, unseen, afterlife or prophets, when none of its `supports` (`D<n>/F<m>`) exists, when its path has fewer than 3 steps, when it has no reflection, or when it quotes Qur'an or hadith wording.
+  - Corrected: Qur'an refs get "(to verify)" (non-refs removed); `words.use` keeps only glossary terms not marked avoid; `builds_on` keeps only earlier lessons; path is cut at 8.
+  - Writes `strategy/series.json` (current) and `strategy/series/<date>-<run>.json` + `.md` (every version). A run needs a dossier it hasn't read.
+
 ## Options (`.env.local`, optional)
 - `AGENT_HUB_WINDOW_HOURS` — how far back sessions count as agents (default 72).
 - `AGENT_HUB_PERMISSION_MODE` — passed to `claude --permission-mode` for runs started here. Unset = Claude Code's own default (tools that need approval are refused in headless runs).

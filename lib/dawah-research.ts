@@ -105,8 +105,8 @@ export function checkInsights(json: unknown, role: ResearchRole, given: ScoutRec
   return { insights, excerpts, rejected, notes };
 }
 
-const QURAN = /qur.?an|koran|kouran|hadith|surah|sura\b/i;
-const QURAN_REF = /(qur.?an|koran|kouran|surah?)\s*\d{1,3}\s*:\s*\d{1,3}/i;
+export const QURAN = /qur.?an|koran|kouran|hadith|surah|sura\b/i;
+export const QURAN_REF = /(qur.?an|koran|kouran|surah?)\s*\d{1,3}\s*:\s*\d{1,3}/i;
 const BIBLE_REF = /\b(?:[1-3]\s?)?[A-Z][a-zè]+\.?\s\d{1,3}:\d{1,3}/;
 const TRANSLATION = /segond|\bLSG\b|bib la|haitian creole bible|\bKJV\b|\bNIV\b|\bESV\b|\bNKJV\b|\bNASB\b|darby|semeur|parole de vie/i;
 /** Quoted passages of six words or more (straight or curly quotes, or « »). */
