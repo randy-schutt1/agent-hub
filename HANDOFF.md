@@ -1,6 +1,9 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11 evening, v0.12.1): Dawah Scout (Rahhal) and Ethnographer (Fahim)
+## Where things stand (2026-12-11 evening, v0.13.0): Dawah Scout (Rahhal), Ethnographer (Fahim), Comparative Theologian (Munsif)
+- **Munsif** `f29f3a70` (roster, Antigravity), assignment `0046f424` in Haitian Dawah.
+  - Routine `munsif-theology` (`dawah-research`, role `comparative-theologian`, `gemini-4-neon-high`). Not scheduled; not run live yet.
+  - A watcher in this session starts it when the Scout's records land, next to Fahim's.
 - **First Scout job (`a79e0960`) hit a network outage (about 15:00–18:00 ET; youtube.com didn't resolve)**:
   - 3 audio downloads failed.
   - Antigravity couldn't refresh its sign-in, so the excerpt run `4de4f537` failed ("authentication failed or timed out"). The sign-in worked again afterwards: checked live at 19:05.
