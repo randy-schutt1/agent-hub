@@ -5,6 +5,7 @@ import { bindAssignments, decorate, withRoster } from '@/lib/server/roster';
 import { deployableBuildings } from '@/lib/server/buildings';
 import { ensureWatcher } from '@/lib/server/routines';
 import { teamOverview } from '@/lib/server/team';
+import { orgWork } from '@/lib/server/org';
 
 export async function GET(req: Request) {
   const blocked = guard(req); if (blocked) return blocked;
@@ -20,6 +21,8 @@ export async function GET(req: Request) {
     deployable: deployableBuildings(),
     // the hover card: each team member's role, lead and last routine run
     team: (await teamOverview()).members,
+    // desk visitors: Technology Director roles working for a session right now
+    org: (await orgWork(new Map(agents.filter(a => a.kind === 'claude').map(a => [a.sessionId, { title: a.title, name: a.name }])))).filter(w => w.state === 'working'),
     at: new Date().toISOString(),
   });
 }

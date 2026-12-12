@@ -31,8 +31,8 @@ const asgState = (s: Asg) => s.run?.status === 'running' ? 'working' : s.run?.st
 
 const worst = (a: RAgent) => a.assignments.some(s => ['waiting', 'error'].includes(asgState(s))) ? 'waiting' : a.assignments.some(s => asgState(s) === 'working') ? 'working' : 'idle';
 
-export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, onChanged }: {
-  focus?: string | null; onClose(): void; onGoAgent(agentId: string): void; onGoBuilding(buildingId: string): void; onChanged(): void;
+export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, onChanged, onOrg }: {
+  focus?: string | null; onClose(): void; onGoAgent(agentId: string): void; onGoBuilding(buildingId: string): void; onChanged(): void; onOrg(): void;
 }) {
   const [data, setData] = useState<Data | null>(null);
   // focus: an agent id, 'new', or 'team:<id>' (open the Team tab on that agent)
@@ -62,7 +62,7 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
   return (
     <div id="roster" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="book">
-        <div className="tabs"><button className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>Agents</button><button className={tab === 'team' ? 'on' : ''} onClick={() => { setTab('team'); setErr(''); }}>Team</button></div>
+        <div className="tabs"><button className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>Agents</button><button className={tab === 'team' ? 'on' : ''} onClick={() => { setTab('team'); setErr(''); }}>Team</button><button onClick={onOrg}>Org</button></div>
         {tab === 'team' ? (<>{err && <div className="err teamerr">{err}</div>}<TeamView focus={sel} onGoAgent={onGoAgent} onError={setErr} /></>) : (<>
         <div className="side">
           <h2>ROSTER <button className="btn" onClick={() => { setMode('new'); setErr(''); }}>+ New</button></h2>

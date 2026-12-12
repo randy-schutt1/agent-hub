@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 — 2026-12-11
+- **Org chart of the Technology Director** (Roster Book → **Org**, or the new **Org chart** board in the Guild Hall, or the Guildmaster's menu): Ra'id, Sahil and the 18 roles of the claude-skills org in their departments, each with a headshot.
+  - **Active now / Idle / All**: who is working, in which project, for how long and who sent them; everyone else fades back. Click a person for their job, model, what they write and their recent work with each run's result; **Go to the desk** takes you to the session they work for.
+  - Read from Claude Code's own logs on this Mac (subagent dispatches and skill calls), last 72 h. Follows the Mac's light or dark setting.
+- **Desk visitors**: a dispatched role (Kashif, Mizan…) stands beside the desk of the session that sent it while it works, two at a time (more show as +N), and walks out when it returns. Hover one for its task, time, project, model and what it writes.
+
 ## 0.18.0 — 2026-12-11
 - **Mudabbir, the Strategy Manager** (`dawah-strategy-lead`, Claude), lead of Murshid and Khatib:
   - **plan**: sees which dossiers the Strategist hasn't read and where each lesson stands (not drafted, awaiting review, revise, ready for validation, needs you), and hands out the Strategy team's work.

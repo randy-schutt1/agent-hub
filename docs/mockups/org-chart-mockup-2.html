@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Hub — org chart, round 2</title>
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--line:#e3e6eb;--ink:#1d2433;--mute:#6b7385;--soft:#f7f8fa;--accent:#2f6fde;--ok:#16a34a;--okbg:#e9f7ee;--idle:#9aa3b2;--done:#2f6fde;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);--conn:#c9ced8}
+@media (prefers-color-scheme:dark){body:not(.light){--bg:#0f141c;--panel:#161d28;--line:#263041;--ink:#e6eaf2;--mute:#8d97a8;--soft:#1b2431;--accent:#6aa1ff;--ok:#34d399;--okbg:rgba(52,211,153,.12);--idle:#5b6678;--done:#6aa1ff;--shadow:0 1px 2px rgba(0,0,0,.4);--conn:#334055}}
+body.dark{--bg:#0f141c;--panel:#161d28;--line:#263041;--ink:#e6eaf2;--mute:#8d97a8;--soft:#1b2431;--accent:#6aa1ff;--ok:#34d399;--okbg:rgba(52,211,153,.12);--idle:#5b6678;--done:#6aa1ff;--shadow:0 1px 2px rgba(0,0,0,.4);--conn:#334055}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mock{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:20;background:#111827;color:#cbd2dc;border-radius:999px;padding:4px;font-size:12px}
+.mock button{padding:5px 12px;border-radius:999px}.mock button.on{background:#fff;color:#111}
+.mock .sep{width:1px;background:#374151;margin:4px 2px}
+.app{position:absolute;inset:52px 20px 20px;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(16,24,40,.12);overflow:hidden}
+header{display:flex;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid var(--line)}
+header h1{font-size:15px;font-weight:600;letter-spacing:-.01em}
+header .sub{color:var(--mute);font-size:12px}
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:2px;margin-left:auto}
+.seg button{padding:5px 12px;border-radius:6px;color:var(--mute);font-weight:500;display:flex;gap:6px;align-items:center}
+.seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+.seg .n{font-size:11px;background:var(--line);color:var(--ink);border-radius:999px;padding:0 6px;font-variant-numeric:tabular-nums}
+.seg button.on .n.ok{background:var(--okbg);color:var(--ok)}
+.upd{color:var(--mute);font-size:12px;white-space:nowrap}
+.body{flex:1;display:flex;min-height:0}
+.chart{flex:1;overflow:auto;padding:22px 18px 30px}
+.side{width:340px;border-left:1px solid var(--line);overflow:auto;padding:16px 18px;background:var(--soft)}
+/* tree */
+.root{display:flex;justify-content:center}
+.stem{width:1px;height:18px;background:var(--conn);margin:0 auto}
+.rail{height:1px;background:var(--conn);margin:0 7%}
+.depts{display:flex;gap:14px;justify-content:center;align-items:flex-start}
+.tier2{margin-top:8px}
+.dept{position:relative;flex:0 0 auto;padding-top:18px}
+.dept:before{content:"";position:absolute;top:0;left:50%;width:1px;height:18px;background:var(--conn)}
+.dept h3{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);text-align:center;margin-bottom:8px;display:flex;justify-content:center;gap:6px;align-items:center}
+.dept h3 .c{font-weight:500;letter-spacing:0;text-transform:none;color:var(--ok)}
+.dept .stack{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.dept.eng .stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dept.eng .lead-row{grid-column:1/-1}
+.dept.later{opacity:.55}
+.card{width:188px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 10px;display:flex;gap:9px;align-items:center;cursor:pointer;box-shadow:var(--shadow);transition:opacity .15s,transform .15s,border-color .15s;position:relative}
+.card:hover{border-color:var(--accent)}
+.card.sel{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.card.big{width:240px}
+.card.faded{opacity:.32}
+.card.gone{display:none}
+.av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:12px;color:#fff;letter-spacing:.02em;object-fit:cover;box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ring,#ccc)}
+.who{min-width:0;flex:1}
+.who .nm{font-weight:600;font-size:13px;display:flex;gap:6px;align-items:center}
+.who .rl{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .st{font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st.work{color:var(--ok)}.st.idle{color:var(--mute)}
+.pill{font-size:10.5px;font-weight:500;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--mute)}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent);animation:p 1.6s infinite}
+@keyframes p{70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.dotI{width:8px;height:8px;border-radius:50%;background:var(--idle);flex:none}
+.empty{width:188px;border:1px dashed var(--line);border-radius:10px;padding:12px;color:var(--mute);font-size:12px;text-align:center}
+/* side */
+.side h2{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:2px 0 10px}
+.work{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer}
+.work:hover{border-color:var(--accent)}
+.work .t{display:flex;gap:8px;align-items:center;font-weight:600}
+.work .t .av{width:26px;height:26px;font-size:10px;box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--ring,#ccc)}
+.work .task{margin:6px 0 4px}
+.work .meta{color:var(--mute);font-size:12px;display:flex;flex-wrap:wrap;gap:4px 12px}
+.proj{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:14px 0 6px;display:flex;justify-content:space-between}
+.prof .hd{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.prof .hd .av{width:64px;height:64px;font-size:18px}
+.prof .hd b{font-size:15px}
+.prof .hd .rl{color:var(--mute)}
+.kv{display:grid;grid-template-columns:72px 1fr;gap:6px 10px;margin:10px 0 14px;font-size:12.5px}
+.kv span:nth-child(odd){color:var(--mute)}
+.status{border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px}
+.status.work{background:var(--okbg);color:var(--ink);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);box-shadow:none;cursor:default}
+.status.idle{background:var(--panel);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:var(--mute);font-weight:500;padding:4px 4px;border-bottom:1px solid var(--line)}
+td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;border-radius:7px;padding:6px 12px;font-weight:500;margin-top:10px}
+.btn.o{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.back{color:var(--accent);font-size:12px;margin-bottom:10px;display:inline-block}
+.note{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#111827;color:#e5e7eb;font-size:12px;padding:6px 12px;border-radius:8px;z-index:20;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+<div class="mock"><button class="on" data-theme="auto">Follows the Mac</button><button data-theme="light">Preview light</button><button data-theme="dark">Preview dark</button><span class="sep"></span><span style="padding:5px 8px;color:#9ca3af">Mockup · sample data</span></div>
+
+<div class="app">
+  <header>
+    <div><h1>Technology Director</h1><div class="sub">20 people · 7 departments · Claude Code sessions on this Mac</div></div>
+    <div class="seg" id="seg">
+      <button data-f="active" class="on"><span class="pulse"></span>Active now <span class="n ok" id="nA"></span></button>
+      <button data-f="idle">Idle <span class="n" id="nI"></span></button>
+      <button data-f="all">All <span class="n" id="nAll"></span></button>
+    </div>
+    <div class="upd">Updated 4 s ago</div>
+  </header>
+  <div class="body">
+    <div class="chart" id="chart"></div>
+    <aside class="side" id="side"></aside>
+  </div>
+</div>
+<div class="note" id="note"></div>
+
+<script>
+const DC={lead:'#334155',disc:'#7c3aed',ux:'#db2777',know:'#0891b2',pol:'#65a30d',dec:'#b45309',eng:'#2563eb',grow:'#9ca3af'};
+// id: [name, role title, dept, model, job, writes]
+const R={
+ director:["Ra'id",'Technology Director','lead','opus','Routes each request to a department, runs its playbook and holds every owner checkpoint.','docs/org/'],
+ sahil:['Sahil','Build lead','eng','opus','Runs a build end to end: checklist, blind test plan, mockup, two checkpoints, slices, QA, release.','—'],
+ 'market-validator':['Burhan','Market validator','disc','opus','Is the problem real? Web research with sources; GO, RESHAPE or KILL.','docs/discovery/validation.md'],
+ 'scope-prioritizer':['Qasid','Scope & priority','disc','sonnet','The smallest first version worth having, non-goals and ship order.','docs/discovery/scope.md'],
+ 'product-planner':['Imad','Requirements architect','disc','opus','Requirements with measurable acceptance criteria; plan in vertical slices.','docs/build/requirements.md'],
+ bayan:['Bayan','Transcriber (skill)','disc','—','Turns a voice memo into a requirements draft. Run by Ra\'id or Sahil in the main session.','requirements draft'],
+ 'flow-designer':['Dalil','Flow designer','ux','sonnet','Screens and states traced to requirements, and the gaps they leave.','docs/ux/flows.md'],
+ 'ux-copywriter':['Fasih','UX copywriter','ux','sonnet','Every word on each screen and state, minimal and plain.','docs/ux/copy.md'],
+ 'ui-designer':['UI designer','Mockups, WCAG 2.2 AA','ux','sonnet','The clickable mockup you pick from before anything is built.','mockup folder'],
+ 'knowledge-librarian':['Rawi','Knowledge librarian','know','sonnet','What is known or decided, with sources; audits docs, including Katib’s.','docs/knowledge/'],
+ 'policy-drafter':['Amin','Policy & rights','pol','opus','Data map, privacy and terms drafts, rights ledger. Never legal advice.','docs/policy/'],
+ 'decision-arbiter':['Hakam','Decision arbiter','dec','opus','Rules on conflicts under your standing delegation, after taking counsel.','docs/decisions/arbiter/'],
+ 'repo-scout':['Repo scout','Reuse grading','eng','sonnet','Grades reusable repos and skills by GitHub facts.','docs/build/repo-scout.md'],
+ 'qa-planner':['QA planner','Blind test plan','eng','opus','Writes the test plan from the requirements only.','docs/test-plan/'],
+ 'spec-writer':['Katib','Scribe','eng','sonnet','Tracking files before the build; records and docs after QA.','*.md'],
+ 'web-builder':['Ammar','Builder','eng','sonnet','Builds slice by slice to pass the locked test plan.','the app'],
+ debugger:['Kashif','Debugger','eng','opus','Which build first, reproduce, prove the cause. Never fixes.','docs/debug/'],
+ 'qa-tester':['Mizan','QA','eng','opus','Runs the locked plan, performance included, and reviews the code.','docs/build/qa-report.md'],
+ 'security-infra':['Haris','Security & infra','eng','opus','Security and infrastructure review beside Mizan.','docs/build/security-report.md'],
+ 'release-engineer':['Release','Release engineer','eng','sonnet','PR, CI, version, merge, deploy, live check.','—'],
+};
+const DEPTS=[['Discovery','disc',['market-validator','scope-prioritizer','product-planner','bayan']],['UX & Design','ux',['flow-designer','ux-copywriter','ui-designer']],['Knowledge','know',['knowledge-librarian']],['Policy & Rights','pol',['policy-drafter']],['Decisions','dec',['decision-arbiter']],['Engineering & Quality','eng',['repo-scout','qa-planner','spec-writer','web-builder','debugger','qa-tester','security-infra','release-engineer']],['Growth','grow',[]]];
+// live work: role, project, task, sent by, started (min ago), session
+const LIVE=[
+ ['director','99 Names','Practice mode: UX on its own','you','18','claude · 4f2a'],
+ ['flow-designer','99 Names','Map flows for practice mode',"Ra'id",'4','claude · 4f2a'],
+ ['director','JobPilot','Head count shows 023','you','9','claude · ab12'],
+ ['debugger','JobPilot','Head count shows 023',"Ra'id",'2','claude · ab12'],
+ ['sahil','Masjid Calendar','Add a talk to my calendar','you','52','claude · 7c09'],
+ ['qa-tester','Masjid Calendar','QA round 1',"Sahil",'6','claude · 7c09'],
+ ['security-infra','Masjid Calendar','Security review, round 1',"Sahil",'6','claude · 7c09'],
+];
+const LAST={'scope-prioritizer':['2 h ago','Masjid Calendar','First version scope','done'],'knowledge-librarian':['3 h ago','claude-skills','Audit Katib’s record','3 to fix'],'spec-writer':['3 h ago','Masjid Calendar','Project tracking files','done'],'ux-copywriter':['yesterday','99 Names','Practice copy','done'],'market-validator':['2 days ago','Prayer log','Validate the idea','GO'],'web-builder':['1 h ago','Masjid Calendar','Slices S1–S3','committed'],'repo-scout':['yesterday','Masjid Calendar','Reuse grading','2 borrow'],'qa-planner':['yesterday','Masjid Calendar','Blind test plan','24 tests'],'product-planner':['yesterday','Masjid Calendar','Requirements','6 reqs'],'ui-designer':['yesterday','99 Names','Mockup','3 options']};
+const ini=n=>n.replace("'",'').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+const PIC={director:'raid',sahil:'sahil','market-validator':'burhan','scope-prioritizer':'qasid','product-planner':'imad',bayan:'bayan','flow-designer':'dalil','ux-copywriter':'fasih','ui-designer':'ui-designer','knowledge-librarian':'rawi','policy-drafter':'amin','decision-arbiter':'hakam','repo-scout':'repo-scout','qa-planner':'qa-planner','spec-writer':'katib','web-builder':'ammar',debugger:'kashif','qa-tester':'mizan','security-infra':'haris','release-engineer':'release-engineer'};
+const av=k=>`<img class="av" style="--ring:${DC[R[k][2]]};background:${DC[R[k][2]]}" src="headshots/${PIC[k]}.jpg" alt="${R[k][0]}" onerror="this.outerHTML='<span class=&quot;av&quot; style=&quot;--ring:${DC[R[k][2]]};background:${DC[R[k][2]]}&quot;>${ini(R[k][0])}</span>'">`;
+const live=k=>LIVE.filter(x=>x[0]===k);
+let filter='active',sel=null;
+
+function card(k,big){
+  const r=R[k],L=live(k),act=L.length>0;
+  const hide=(filter==='active'&&!act)||(filter==='idle'&&act);
+  const st=act?`<div class="st work">● ${L.map(x=>x[1]).join(' · ')}${L.length>1?'':' · '+L[0][4]+' min'}</div>`:`<div class="st idle">${LAST[k]?'Last: '+LAST[k][0]:'No runs in 72 h'}</div>`;
+  return `<div class="card${big?' big':''}${sel===k?' sel':''}${hide?' faded':''}" data-k="${k}">${av(k)}<div class="who"><div class="nm">${r[0]} ${act?'<span class="pulse"></span>':''}<span class="pill" style="margin-left:auto">${r[3]}</span></div><div class="rl">${r[1]}</div>${st}</div></div>`;
+}
+function drawChart(){
+  const nAct=new Set(LIVE.map(x=>x[0])).size, all=Object.keys(R).length;
+  nA.textContent=nAct;nI.textContent=all-nAct;nAll.textContent=all;
+  const dept=([t,c,ks])=>{
+    const a=ks.filter(k=>live(k).length).length+(c==='eng'&&live('sahil').length?1:0);
+    return `<div class="dept ${c}${c==='grow'?' later':''}"><h3>${t}${a?`<span class="c">· ${a} active</span>`:''}</h3><div class="stack">${c==='eng'?`<div class="lead-row">${card('sahil',true)}</div>`:''}${ks.map(k=>card(k)).join('')||'<div class="empty">Until a product has users</div>'}</div></div>`};
+  const row1=DEPTS.filter(d=>!['eng','grow'].includes(d[1])), row2=DEPTS.filter(d=>['eng','grow'].includes(d[1]));
+  chart.innerHTML=`<div class="root">${card('director',true)}</div><div class="stem"></div><div class="rail" style="margin:0 9%"></div><div class="depts">${row1.map(dept).join('')}</div>
+   <div class="tier2"><div class="stem" style="height:22px"></div><div class="rail" style="margin:0 26%"></div><div class="depts">${row2.map(dept).join('')}</div></div>`;
+}
+function drawSide(){
+  if(sel){const r=R[sel],L=live(sel),last=LAST[sel];
+    side.innerHTML=`<button class="back" data-back>← ${filter==='active'?'Active work':filter==='idle'?'Idle roles':'Overview'}</button><div class="prof"><div class="hd">${av(sel)}<div><b>${r[0]}</b><div class="rl">${r[1]}</div></div></div>
+    ${L.length?L.map(x=>`<div class="status work"><b>Working</b> in ${x[1]} · ${x[4]} min<br>${x[2]}<br><span style="color:var(--mute)">Sent by ${x[3]} · ${x[5]}</span></div>`).join(''):`<div class="status idle"><b>Idle</b>${last?` · last run ${last[0]}`:''}</div>`}
+    <p>${r[4]}</p><div class="kv"><span>Model</span><span>${r[3]} (Claude)</span><span>Writes</span><span>${r[5]}</span><span>Department</span><span>${(DEPTS.find(d=>d[2].includes(sel))||['Leadership'])[0]}</span></div>
+    <h2>Recent work</h2><table><tr><th>When</th><th>Project</th><th>Task</th><th>Result</th></tr>${L.map(x=>`<tr><td>now</td><td>${x[1]}</td><td>${x[2]}</td><td style="color:var(--ok)">running</td></tr>`).join('')}${last?`<tr><td>${last[0]}</td><td>${last[1]}</td><td>${last[2]}</td><td>${last[3]}</td></tr>`:''}</table>
+    ${L.length?'<button class="btn">Go to the desk</button>':''}</div>`;return}
+  if(filter==='idle'){
+    const idle=Object.keys(R).filter(k=>!live(k).length);
+    side.innerHTML=`<h2>Idle · ${idle.length}</h2>${idle.map(k=>`<div class="work" data-k="${k}"><div class="t">${av(k)}${R[k][0]}<span class="pill" style="margin-left:auto">${R[k][3]}</span></div><div class="meta">${LAST[k]?`<span>Last: ${LAST[k][0]}</span><span>${LAST[k][1]}</span><span>${LAST[k][3]}</span>`:'<span>No runs in 72 h</span>'}</div></div>`).join('')}`;return}
+  const by={};LIVE.forEach(x=>(by[x[1]]=by[x[1]]||[]).push(x));
+  side.innerHTML=`<h2>Active work · ${LIVE.length} in ${Object.keys(by).length} projects</h2>${Object.entries(by).map(([p,xs])=>`<div class="proj"><span>${p}</span><span>${xs[0][5]}</span></div>${xs.map(x=>`<div class="work" data-k="${x[0]}"><div class="t">${av(x[0])}${R[x[0]][0]}<span style="color:var(--mute);font-weight:400">${R[x[0]][1]}</span></div><div class="task">${x[2]}</div><div class="meta"><span>${x[4]} min</span><span>sent by ${x[3]}</span><span>${R[x[0]][3]}</span></div></div>`).join('')}`).join('')}`;
+}
+function draw(){drawChart();drawSide();
+  note.textContent={active:'Active now: who is working, where, on what. Everyone else fades back. Click a person or a work item.',idle:'Idle: who is free, with their last run. Working roles fade back.',all:'All: the full org at full strength.'}[filter];}
+document.addEventListener('click',e=>{
+  const f=e.target.closest('[data-f]');if(f){filter=f.dataset.f;sel=null;document.querySelectorAll('[data-f]').forEach(b=>b.classList.toggle('on',b===f));draw();return}
+  const t=e.target.closest('[data-theme]');if(t){document.body.classList.toggle('dark',t.dataset.theme==='dark');document.body.classList.toggle('light',t.dataset.theme==='light');document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('on',b===t));return}
+  if(e.target.closest('[data-back]')){sel=null;draw();return}
+  const k=e.target.closest('[data-k]');if(k){sel=k.dataset.k;draw()}
+});
+draw();
+</script>
+</body>
+</html>
