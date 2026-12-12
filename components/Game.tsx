@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Travel from './Travel';
 import RosterBook from './RosterBook';
 import TeamToday from './TeamToday';
+import OrgChart from './OrgChart';
 
 type Engine = {
   places(): Place[]; towns(): { id: string; name: string }[]; agents(): AgentRow[];
@@ -26,9 +27,13 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
   const [travel, setTravel] = useState<Snap | null>(null);
   const [roster, setRoster] = useState<{ focus: string | null } | null>(null);
   const [team, setTeam] = useState<{ leadId: string; agentKey: string } | null>(null);
+  const [org, setOrg] = useState(false);
   const travelRef = useRef(false); // true while a React overlay owns the keyboard
-  useEffect(() => { travelRef.current = !!travel || !!roster || !!team; }, [travel, roster, team]);
+  useEffect(() => { travelRef.current = !!travel || !!roster || !!team || org; }, [travel, roster, team, org]);
   const teamRef = useRef((leadId: string, agentKey: string) => { travelRef.current = true; setTeam({ leadId, agentKey }); });
+  const openOrg = () => { travelRef.current = true; setRoster(null); setOrg(true); };
+  const orgRef = useRef(openOrg);
+  useEffect(() => { orgRef.current = openOrg; });
   const openRoster = (focus?: string | null) => { travelRef.current = true; setRoster({ focus: focus ?? null }); };
   const rosterRef = useRef(openRoster);
   useEffect(() => { rosterRef.current = openRoster; });
@@ -46,6 +51,7 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
         onTravel: () => openRef.current(),
         onRoster: (id?: string) => rosterRef.current(id),
         onTeam: (leadId: string, agentKey: string) => teamRef.current(leadId, agentKey),
+        onOrg: () => orgRef.current(),
         api: {
           getAgents: () => fetch('/api/agents', { cache: 'no-store' }).then(r => r.json()),
           send: (agentId: string, text: string, model?: string) => post('/api/message', { agentId, text, model: model || undefined }),
@@ -92,8 +98,10 @@ export default function Game({ fonts }: { fonts: { pixel: string; text: string }
           onGoAgent={id => { setRoster(null); eng.current?.warpToAgent(id); }}
           onGoBuilding={id => { setRoster(null); eng.current?.warpTo(id); }}
           onChanged={() => eng.current?.refresh()}
+          onOrg={openOrg}
         />
       )}
+      {org && <OrgChart onClose={() => setOrg(false)} onGoDesk={id => { setOrg(false); eng.current?.warpToAgent(id); }} />}
       {team && (
         <TeamToday
           leadId={team.leadId}
