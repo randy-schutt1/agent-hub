@@ -3,15 +3,17 @@
 // exist; "several" or "pervasive" needs at least two different sources; new excerpts must be in a transcript.
 // No I/O; tested in tests/dawah-research.test.ts.
 
-import { checkExcerpts, type BatchSource, type Excerpt, type SourceRecord } from './scout';
+import { checkExcerpts, norm, type BatchSource, type Excerpt, type SourceRecord } from './scout';
 
-export type ResearchRole = 'ethnographer' | 'comparative-theologian';
+export type ResearchRole = 'ethnographer' | 'comparative-theologian' | 'lexicographer';
 type RoleSpec = {
   title: string; types: string[]; firstId: number;
   /** an Insight may rest on external references alone (Bible or Qur'an), not only on the Scout's records */
   externalOk?: boolean;
   /** extra lines for the run prompt: what Agent Hub checks for this role */
   rules: string[];
+  /** what the role writes: Insights, or Glossary Entries */
+  output?: 'insights' | 'glossary';
 };
 export const ROLES: Record<ResearchRole, RoleSpec> = {
   ethnographer: { title: 'the Ethnographer', types: ['felt-need', 'belief', 'rhetorical-pattern', 'bridge-point', 'friction-point', 'sensitivity-flag'], firstId: 101, rules: [] },
@@ -23,6 +25,16 @@ export const ROLES: Record<ResearchRole, RoleSpec> = {
       'Bible: quote only text a search result showed you, and name the translation (Louis Segond 1910, Bib la …) in the claim or in "external". Otherwise give the reference only. Agent Hub lowers to low confidence any Bible quote without a named translation.',
       'An Insight may rest on Bible or Qur\'an references alone (in "external"), or on the Scout\'s records (in "evidence"), or both.',
       'Write a strongest-case for every divergence; Agent Hub reports any divergence left without one.',
+    ],
+  },
+  lexicographer: {
+    title: 'the Lexicographer', types: [], firstId: 301, output: 'glossary',
+    rules: [
+      'Your output is "glossary" (Glossary Entries, from G301), not insights.',
+      'Cite as evidence only excerpts in which the term (or one of its variants) actually appears; Agent Hub removes evidence that doesn\'t contain the word. With no evidence, an entry is recorded as general usage.',
+      'seed_match: the Kreyòl rendering from the seed list below, exactly as written there, or "new". Agent Hub checks it against the list.',
+      'Terms already in the team glossary (listed below) need an entry only if these sermons show something new about them.',
+      'Every use-with-care or avoid entry needs an "instead"; Agent Hub reports any without one.',
     ],
   },
 };
@@ -45,15 +57,7 @@ export function checkInsights(json: unknown, role: ResearchRole, given: ScoutRec
   const notes: { id: string; note: string }[] = [];
 
   // new excerpts: only from the transcripts the run was given, in this role's id range
-  const fresh = (Array.isArray(j.excerpts) ? j.excerpts : []).filter(e => {
-    const n = Number(/^E(\d+)$/.exec(str(e?.id, 12))?.[1]);
-    if (n >= R.firstId && n < R.firstId + 100) return true;
-    rejected.push({ id: str(e?.id, 12) || '(no id)', reason: `new excerpts must be numbered from E${R.firstId}` });
-    return false;
-  });
-  const ex = checkExcerpts({ excerpts: fresh }, transcripts, { maxPerSource: o.maxNewExcerptsPerSource });
-  for (const x of ex.rejected) rejected.push({ id: x.id, reason: x.reason });
-  const excerpts = ex.excerpts;
+  const excerpts = newExcerpts(j.excerpts, R.firstId, transcripts, o, rejected);
 
   const sourceOf = new Map<string, string>();
   for (const s of given.sources) sourceOf.set(s.id, s.id);
@@ -113,4 +117,95 @@ export function quotedSpans(text: string): string[] {
     if (q.split(/\s+/).length >= 6) out.push(q);
   }
   return out;
+}
+
+/* ---------- the Lexicographer ---------- */
+
+export type Seed = { kreyol: string; transliteration: string; arabic: string; category: string };
+export type GlossaryEntry = {
+  id: string; term: string; variants: string[]; fr: string | null; en: string; register: 'christian' | 'vodou' | 'islamic' | 'general'; sense: string;
+  evidence: string[]; dawah_use: 'use' | 'use-with-care' | 'avoid'; instead: string | null; islamic_term: string | null; seed_match: string; status: 'proposed'; notes: string | null;
+};
+
+/** Read reference/vokabile-seed.tsv (header: phase, category, arabic, transliteration, kreyol, explanation). */
+export function parseSeed(tsv: string): Seed[] {
+  const [head, ...rows] = tsv.split('\n').filter(Boolean);
+  const col = (n: string) => head.split('\t').indexOf(n);
+  return rows.map(r => r.split('\t')).map(c => ({ category: c[col('category')] ?? '', arabic: c[col('arabic')] ?? '', transliteration: c[col('transliteration')] ?? '', kreyol: c[col('kreyol')] ?? '' })).filter(s => s.kreyol);
+}
+
+const has = (text: string, word: string) => { const w = norm(word); return !!w && ` ${norm(text)} `.includes(` ${w} `); };
+
+export function checkGlossary(json: unknown, given: ScoutRecords, transcripts: BatchSource[], seeds: Seed[], o: { maxNewExcerptsPerSource: number }) {
+  const R = ROLES.lexicographer;
+  const j = (json ?? {}) as { glossary?: Record<string, unknown>[]; excerpts?: Record<string, unknown>[] };
+  const rejected: { id: string; reason: string }[] = [];
+  const notes: { id: string; note: string }[] = [];
+  const excerpts = newExcerpts(j.excerpts, R.firstId, transcripts, o, rejected);
+  const textOf = new Map([...given.excerpts, ...excerpts].map(e => [e.id, e.text]));
+  const seedBy = new Map<string, Seed>();
+  for (const s of seeds) { for (const k of [s.kreyol, s.transliteration]) if (norm(k) && !seedBy.has(norm(k))) seedBy.set(norm(k), s); }
+
+  const entries: GlossaryEntry[] = [];
+  const seen = new Set<string>();
+  for (const g of Array.isArray(j.glossary) ? j.glossary : []) {
+    const id = str(g?.id, 12) || `G${R.firstId + entries.length + rejected.length}`;
+    const term = str(g.term, 80);
+    if (!term) { rejected.push({ id, reason: 'no term' }); continue; }
+    if (seen.has(norm(term))) { rejected.push({ id, reason: `“${term}” is already in this answer` }); continue; }
+    seen.add(norm(term));
+    const use = str(g.dawah_use, 20).toLowerCase();
+    if (!['use', 'use-with-care', 'avoid'].includes(use)) { rejected.push({ id, reason: `dawah_use “${use || '(none)'}” isn’t use, use-with-care or avoid` }); continue; }
+    const variants = (Array.isArray(g.variants) ? g.variants : []).map(x => str(x, 60)).filter(Boolean).slice(0, 8);
+    // evidence: an excerpt that exists and actually contains the word
+    const ev = (Array.isArray(g.evidence) ? g.evidence : []).map(x => str(x, 12));
+    const evidence = ev.filter(x => textOf.has(x) && [term, ...variants].some(w => has(textOf.get(x)!, w)));
+    if (evidence.length < ev.length) notes.push({ id, note: `evidence ${ev.filter(x => !evidence.includes(x)).join(', ')} removed: ${ev.some(x => !textOf.has(x)) ? 'not in this set or ' : ''}the word isn’t in it` });
+    let extra = str(g.notes, 400);
+    if (!evidence.length && !/general usage/i.test(extra)) extra = [extra, 'general usage (no excerpt here shows it)'].filter(Boolean).join(' · ');
+    // seed_match: only an entry that is really in the seed list
+    const claimed = str(g.seed_match, 120);
+    let seedMatch = 'new';
+    const hit = (claimed && norm(claimed) !== 'new' ? seedBy.get(norm(claimed)) : undefined) ?? seedBy.get(norm(term)) ?? variants.map(v => seedBy.get(norm(v))).find(Boolean);
+    const claimedReal = !!claimed && norm(claimed) !== 'new';
+    if (hit) {
+      seedMatch = hit.kreyol;
+      if (claimedReal && seedBy.get(norm(claimed)) !== hit) notes.push({ id, note: `seed_match “${claimed}” isn’t in the seed list: corrected to “${hit.kreyol}”` });
+    } else if (claimedReal) notes.push({ id, note: `seed_match “${claimed}” isn’t in the seed list: set to new` });
+    const instead = str(g.instead, 120) || null;
+    if (use !== 'use' && !instead) notes.push({ id, note: `${use} without an “instead”` });
+    entries.push({
+      id, term, variants, fr: str(g.fr, 80) || null, en: str(g.en, 200), register: pick(g.register, ['christian', 'vodou', 'islamic', 'general'] as const, 'general'),
+      sense: str(g.sense, 600), evidence, dawah_use: use as GlossaryEntry['dawah_use'], instead, islamic_term: str(g.islamic_term, 120) || null,
+      seed_match: seedMatch, status: 'proposed', notes: extra || null,
+    });
+  }
+  return { entries, excerpts, rejected, notes };
+}
+
+/** New excerpts in a role's id range, kept only if their words are in a transcript. */
+function newExcerpts(raw: unknown, firstId: number, transcripts: BatchSource[], o: { maxNewExcerptsPerSource: number }, rejected: { id: string; reason: string }[]) {
+  const fresh = (Array.isArray(raw) ? raw : []).filter((e: Record<string, unknown>) => {
+    const n = Number(/^E(\d+)$/.exec(str(e?.id, 12))?.[1]);
+    if (n >= firstId && n < firstId + 100) return true;
+    rejected.push({ id: str(e?.id, 12) || '(no id)', reason: `new excerpts must be numbered from E${firstId}` });
+    return false;
+  });
+  const ex = checkExcerpts({ excerpts: fresh }, transcripts, { maxPerSource: o.maxNewExcerptsPerSource });
+  for (const x of ex.rejected) rejected.push({ id: x.id, reason: x.reason });
+  return ex.excerpts;
+}
+
+/** The team glossary (research/glossary.json): one entry per term; later sightings add where it was seen, never overwrite. */
+export type TeamGlossary = { version: 1; entries: (GlossaryEntry & { key: string; seen_in: { file: string; run: string; evidence: string[] }[] })[] };
+export function mergeGlossary(g: TeamGlossary, entries: GlossaryEntry[], file: string, run: string) {
+  let added = 0, again = 0;
+  for (const e of entries) {
+    const key = norm(e.term);
+    const cur = g.entries.find(x => x.key === key);
+    if (cur) { cur.seen_in.push({ file, run, evidence: e.evidence }); again++; continue; }
+    g.entries.push({ ...e, id: `G${g.entries.length + 1}`, key, seen_in: [{ file, run, evidence: e.evidence }] });
+    added++;
+  }
+  return { added, again };
 }
