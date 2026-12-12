@@ -1,11 +1,13 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11 evening, v0.15.0): the dawah research team, led by Naqib
+## Where things stand (2026-12-11 evening, v0.15.2): the dawah research team, led by Naqib
 - **Naqib** `234111d6` (roster, Antigravity, `gemini-4-neon-high` — owner's pick over Claude), assignment `16937de8` in Haitian Dawah. Rahhal, Fahim, Munsif and Lisan report to him.
   - `naqib-plan` (mode plan): Run now to hand out the next research round (Scout with a brief, analysts after it).
   - `naqib-dossier` (mode dossier): starts by itself when all three analysts have read a round. Writes curriculum `research/dossiers/`.
   - Neither has run live yet. The first dossier should follow the first round's three analyses; a watcher in this session reports it.
-- **Not checked yet**: a message to Naqib from the world runs Antigravity in its default mode, not plan mode. That's how messages work for every Antigravity agent, and it can run shell commands. Use his routines (Roster Book) rather than chatting with him until messages get a safe mode.
+- **Antigravity locked (v0.15.1–0.15.2)**: every Antigravity run (message, summon, assignment, routine) is `--mode plan --sandbox`.
+  - Verified live 2026-12-11 19:40 ET: a message asking Rahhal to run `date` was refused (`denied_actions: Bash`) and he said so. The curriculum folder was unchanged.
+  - Antigravity agents can't read project files when messaged.
 - **Lisan** `3e7d8820` (roster, Antigravity), assignment `ee5fde72` in Haitian Dawah.
   - Routine `lisan-glossary` (`dawah-research`, role `lexicographer`, `gemini-4-neon-high`).
   - Seed list: curriculum `reference/vokabile-seed.tsv` (246 entries from Vokabilè Islamik Ayisyen). Team glossary: curriculum `research/glossary.json` (created on his first run).
