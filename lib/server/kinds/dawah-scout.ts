@@ -5,7 +5,7 @@ import { buildingFolder } from '../buildings';
 import { readLedger, RoutineError, withLedger, type ScoutRoutine } from '../routine-store';
 import { createBatch, fetchCandidates, finishBatch, readBatches, segmentsOf, workingBatch, type Batch } from '../scout';
 import { lastJsonBlock } from '../../leads';
-import { checkExcerpts, parseCandidates, transcriptText, type BatchSource } from '../../scout';
+import { checkExcerpts, formatChannelsMd, mergeChannels, parseCandidates, transcriptText, type BatchSource, type ChannelsDoc } from '../../scout';
 import type { Kind, PromptCtx } from './types';
 
 // The Scout of the Haitian dawah curriculum (writing/haitian-dawah-curriculum): finds public sermons by
@@ -29,6 +29,29 @@ async function curriculum(rt: ScoutRoutine) {
 
 async function knownKeys(id: string) {
   return new Map((await readLedger(id)).items?.filter(i => i.kind === 'dawah-scout').map(i => [i.key, String((i.data as { title?: string } | undefined)?.title ?? i.key)]) ?? []);
+}
+
+function channelsPath(rt: ScoutRoutine, folder?: string) {
+  if (rt.channelsFile) return rt.channelsFile;
+  const f = folder ?? buildingFolder(rt.buildingId)?.folder;
+  return f ? path.join(f, 'reference', 'channels.json') : null;
+}
+
+async function readChannels(file: string | null): Promise<ChannelsDoc> {
+  if (!file) return { version: 1, queriesTried: [], channels: [] };
+  try {
+    const d = JSON.parse(await fsp.readFile(file, 'utf8')) as ChannelsDoc;
+    return d && Array.isArray(d.channels) ? { version: 1, queriesTried: Array.isArray(d.queriesTried) ? d.queriesTried : [], channels: d.channels } : { version: 1, queriesTried: [], channels: [] };
+  } catch {
+    return { version: 1, queriesTried: [], channels: [] };
+  }
+}
+
+async function saveChannels(file: string | null, doc: ChannelsDoc) {
+  if (!file) return;
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  await fsp.writeFile(file, JSON.stringify(doc, null, 2) + '\n');
+  await fsp.writeFile(file.replace(/\.json$/, '.md'), formatChannelsMd(doc));
 }
 
 /** The sources the excerpt run sees, S1… in the job's order (the finish step rebuilds the same list). */
@@ -62,7 +85,19 @@ export const scoutKind: Kind<ScoutRoutine> = {
       const busy = await workingBatch(rt.id);
       if (busy) throw new RoutineError(`The Scout is still working on run ${busy.searchRunId}’s sources (${busy.state === 'excerpting' ? 'picking excerpts' : 'fetching and transcribing'}). Wait for it to finish.`, 409);
       const known = [...(await knownKeys(rt.id)).values()];
-      return { extra: `${cur.mission}\n\n${cur.rules}\n\n## Already logged in earlier runs (don’t propose these again)\n${known.length ? known.slice(-150).map(t => `- ${t}`).join('\n') : '- none yet'}` };
+      const chanDoc = await readChannels(channelsPath(rt, cur.folder));
+      const mode = rt.searchMode ?? 'deep';
+      const skipped = chanDoc.channels.filter(c => c.status === 'skip').map(c => c.name);
+      const mined = chanDoc.channels.filter(c => c.status === 'active' || c.status === 'exhausted').map(c => `${c.name} (${c.videosLogged} logged)`);
+      const priority = chanDoc.channels.filter(c => c.status === 'priority').map(c => c.name);
+      const channelSection = [
+        `## Channel registry (YouTube-first, mode: ${mode})`,
+        priority.length ? `- Priority channels: ${priority.join(', ')}` : '',
+        skipped.length ? `- Skipped channels (NEVER propose these again): ${skipped.join(', ')}` : '',
+        mined.length ? `- Already discovered (${mined.length})${mode === 'periodic' ? ' — DO NOT propose these again; find NEW accounts' : ''}: ${mined.slice(0, 60).join(', ')}` : '- No channels logged yet.',
+        chanDoc.queriesTried.length ? `- Queries already tried (try fresh angles/words in periodic mode): ${chanDoc.queriesTried.slice(-30).join(' | ')}` : '',
+      ].filter(Boolean).join('\n');
+      return { extra: `${cur.mission}\n\n${cur.rules}\n\n${channelSection}\n\n## Already logged in earlier runs (don’t propose these again)\n${known.length ? known.slice(-150).map(t => `- ${t}`).join('\n') : '- none yet'}` };
     }
     const b = (await readBatches()).batches.find(x => x.id === stage.ref);
     if (!b) throw new RoutineError(`The Scout’s job ${stage.ref} is gone.`);
@@ -77,15 +112,21 @@ export const scoutKind: Kind<ScoutRoutine> = {
   prompt(rt, c: PromptCtx) {
     const head = `You are ${c.agentName}, the Scout of the Haitian dawah curriculum team. This is an Agent Hub routine run (${c.runLabel}, ${c.trigger}), stage: ${c.stage?.name ?? 'search'}. Today is ${c.today}.`;
     const brief = `<run-brief>\n${c.brief.trim()}\n</run-brief>`;
-    if (!c.stage) return `${head}
+    if (!c.stage) {
+      const mode = rt.searchMode ?? 'deep';
+      const modeNote = mode === 'periodic'
+        ? '- **Periodic discovery (YouTube first):** Skip every channel already listed above (except priority channels if needed for new uploads). Rotate NEW Kreyòl/French/diaspora keywords and search strategies (diaspora cities Miami/Boston/NY/Montreal, testimony/deliverance/end-times/Vodou-to-Christ terms, local churches) to uncover newly active accounts.'
+        : '- **Deep initial sweep (YouTube first):** Start with YouTube priority channels and broad Kreyòl/French searches across all Meccan themes to map the main Haitian Pentecostal/charismatic channels.';
+      return `${head}
 
 ${c.extra}
 
 ## Your job in this run: search only
 Agent Hub opens every link you give with its own tools, reads each page's title, channel, date, length and captions, transcribes Kreyòl audio with a Haitian Creole speech model, and then sends you the transcripts in a second run where you pick the excerpts. So in this run:
+${modeNote}
 - Use web search to find public sermons and teachings that fit the brief below. You can't open pages in this run; you don't need to.
 - Give each candidate's link exactly as your search returned it (a Google redirect link is fine). Agent Hub follows every link and drops those that don't open.
-- Recordings only (YouTube, Facebook, TikTok and other video or audio pages): Agent Hub can't read articles yet.
+- Recordings only (YouTube first; also Facebook, TikTok and other video or audio pages): Agent Hub can't read articles yet.
 - Up to ${rt.maxCandidates} candidates; more than the brief asks for is good, since some links fail. At most ${rt.maxPerSpeaker} from one pastor.
 - Search in Kreyòl, French and English. Kreyòl terms to try (spellings vary): predikasyon, mesaj, pastè ayisyen, legliz, kwazad, batay espirityèl, delivrans, san Jezi, Sentespri / Lespri Sen, pale an lang, Trinite, Jezi se Bondye, lanfè, syèl la, paradi, jou jijman, lapriyè ak jèn, temwayaj ansyen ougan, vodou, lwa, maji, Satan. French: prédication haïtienne, pasteur haïtien, église évangélique haïtienne, pentecôtiste.
 - Everything you say about a candidate other than its link is a lead, not a fact: write "unknown" rather than guess.
@@ -96,9 +137,10 @@ ${brief}
 1. A short report: the queries you used, and the themes or groups you couldn't find well.
 2. Then, last, one fenced \`\`\`json block:
 \`\`\`
-{"candidates":[{"url":"link as returned by search","title":"","speaker":"","ministry":"","place":"","audience":"haiti | diaspora | both | unknown","languages":["ht"],"tradition":"pentecostal | charismatic | ... | unknown","topics":["from the topic list"],"why":"one line"}]}
+{"queries_used":["query 1","query 2"],"candidates":[{"url":"link as returned by search","title":"","speaker":"","ministry":"","place":"","audience":"haiti | diaspora | both | unknown","languages":["ht"],"tradition":"pentecostal | charismatic | ... | unknown","topics":["from the topic list"],"why":"one line"}]}
 \`\`\`
 Topic list: god-nature, trinity, jesus-divinity, holy-spirit, prophets, scripture, salvation, blood-of-jesus, spiritual-warfare, deliverance, demons-jinn, angels, vodou-lwa, curses-protection, healing-miracles, prophecy-tongues, prayer-fasting, death-afterlife, heaven-paradise, hell, judgment, resurrection, islam-muslims, identity-culture, suffering-hope, prosperity, morality, other.`;
+    }
 
     return `${head}
 
@@ -126,7 +168,17 @@ ${brief}
       const { candidates, dropped: bad } = parseCandidates(block.json, rt.maxCandidates);
       if (!candidates.length) return { fail: `The search returned no candidates with a link.${bad.length ? ` ${bad.join('; ')}` : ''}` };
       const known = new Set((await knownKeys(rt.id)).keys());
-      const { items, dropped } = await fetchCandidates(candidates, known, { maxPerSpeaker: rt.maxPerSpeaker, maxTranscribe: rt.maxTranscribe, maxMinutes: rt.maxMinutes });
+      const cFile = channelsPath(rt);
+      const chanDoc = await readChannels(cFile);
+      const mode = rt.searchMode ?? 'deep';
+      const { items, dropped, observations } = await fetchCandidates(candidates, known, {
+        maxPerSpeaker: rt.maxPerSpeaker, maxTranscribe: rt.maxTranscribe, maxMinutes: rt.maxMinutes,
+        searchMode: mode, channels: chanDoc.channels,
+      });
+      const rawQueries = (block.json as { queries_used?: unknown })?.queries_used;
+      const queries = Array.isArray(rawQueries) ? rawQueries.map(x => String(x || '').trim()).filter(Boolean).slice(0, 20) : [];
+      const merged = mergeChannels(chanDoc, observations, c.today, queries);
+      await saveChannels(cFile, merged.doc);
       if (!items.length) return { fail: `None of the ${candidates.length} candidates could be used: ${[...bad, ...dropped].slice(0, 12).join('; ')}` };
       const b = await createBatch({ routineId: rt.id, searchRunId: r.id, sessionId: r.newSessionId ?? r.sessionId, provider: r.agent, model: r.model,
         trigger: r.routine!.trigger, dispatch: r.routine!.dispatch, input: r.routine!.input, items });

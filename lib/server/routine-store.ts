@@ -45,9 +45,13 @@ export type ScoutRoutine = Base & {
   kind: 'dawah-scout';
   /** model for CLIs without a model picker (Antigravity), e.g. gemini-4-neon-medium */
   model?: string;
+  /** "deep" (default) does a broad YouTube-first sweep; "periodic" skips already-tracked channels and tries new queries */
+  searchMode?: 'deep' | 'periodic';
   maxCandidates: number; maxPerSpeaker: number; maxTranscribe: number; maxMinutes: number; maxExcerpts: number;
   /** where the records go (default: <building folder>/research/inbox) */
   outDir?: string;
+  /** persistent channel registry (default: <building folder>/reference/channels.json) */
+  channelsFile?: string;
 };
 /** Fahim and the other dawah research analysts: read the Scout's newest records (and their transcripts) and write checked Insights. */
 export type ResearchRoutine = Base & {

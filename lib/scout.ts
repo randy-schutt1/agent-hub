@@ -232,3 +232,152 @@ export function checkExcerpts(json: unknown, batch: BatchSource[], o: { maxPerSo
   });
   return { sources, excerpts, rejected };
 }
+
+/* ---------- YouTube-first Channel Registry (deep vs periodic discovery) ---------- */
+
+export type ChannelStatus = 'priority' | 'active' | 'exhausted' | 'skip';
+export type ChannelRecord = {
+  key: string;
+  platform: string;
+  name: string;
+  url: string | null;
+  status: ChannelStatus;
+  firstSeen: string;
+  lastChecked: string;
+  videosLogged: number;
+  emptyChecks: number;
+  queriesUsed: string[];
+  notes: string | null;
+};
+export type ChannelsDoc = {
+  version: 1;
+  queriesTried: string[];
+  channels: ChannelRecord[];
+};
+
+export function channelKey(platform: string, channelId?: string | null, name?: string | null): string | null {
+  const p = (platform || 'youtube').toLowerCase().replace(/[^a-z]/g, '') || 'youtube';
+  const id = (channelId || '').trim();
+  if (id) return `${p}:${id}`;
+  const n = norm(name || '');
+  return n ? `${p}:name:${n}` : null;
+}
+
+export type ChannelObservation = {
+  platform: string;
+  channelId?: string | null;
+  name: string;
+  url?: string | null;
+  usableCount: number;
+  failedCount: number;
+  query?: string;
+  note?: string | null;
+};
+
+/**
+ * Merge newly observed channels into the persistent registry without duplicating existing or skipped
+ * accounts. Channels that yield usable videos become `active` (preserving `priority`); channels that
+ * yield 0 usable videos accumulate `emptyChecks` and move to `skip` after 2 empty checks (or `exhausted`
+ * if they previously had logged videos).
+ */
+export function mergeChannels(
+  doc: ChannelsDoc,
+  observations: ChannelObservation[],
+  today: string,
+  queries: string[] = [],
+): { doc: ChannelsDoc; added: ChannelRecord[]; updated: ChannelRecord[] } {
+  const channels = doc.channels.map(c => ({ ...c, queriesUsed: [...(c.queriesUsed ?? [])] }));
+  const byKey = new Map<string, ChannelRecord>();
+  const byName = new Map<string, ChannelRecord>();
+  for (const c of channels) {
+    byKey.set(c.key, c);
+    const n = norm(c.name);
+    if (n && !byName.has(n)) byName.set(n, c);
+  }
+
+  const added: ChannelRecord[] = [];
+  const updated: ChannelRecord[] = [];
+
+  for (const obs of observations) {
+    const key = channelKey(obs.platform, obs.channelId, obs.name);
+    if (!key) continue;
+    const n = norm(obs.name);
+    const existing = byKey.get(key) ?? (n ? byName.get(n) : undefined);
+    if (existing) {
+      // upgrade name-keyed placeholder to real channelId key once observed
+      if (obs.channelId && existing.key.includes(':name:')) {
+        byKey.delete(existing.key);
+        existing.key = key;
+        byKey.set(key, existing);
+      }
+      existing.lastChecked = today;
+      if (obs.url && !existing.url) existing.url = obs.url;
+      if (obs.name && (!existing.name || existing.name === 'unknown')) existing.name = obs.name;
+      if (obs.query && !existing.queriesUsed.includes(obs.query)) existing.queriesUsed.push(obs.query);
+      if (obs.usableCount > 0) {
+        existing.videosLogged += obs.usableCount;
+        existing.emptyChecks = 0;
+        if (existing.status === 'skip' || existing.status === 'exhausted') existing.status = 'active';
+      } else if (obs.failedCount > 0 || obs.usableCount === 0) {
+        existing.emptyChecks = (existing.emptyChecks ?? 0) + 1;
+        if (existing.status !== 'priority') {
+          existing.status = existing.videosLogged > 0 ? 'exhausted' : existing.emptyChecks >= 2 ? 'skip' : existing.status;
+        }
+      }
+      if (obs.note) existing.notes = obs.note;
+      if (!updated.includes(existing)) updated.push(existing);
+    } else {
+      const status: ChannelStatus = obs.usableCount > 0 ? 'active' : 'skip';
+      const rec: ChannelRecord = {
+        key,
+        platform: (obs.platform || 'youtube').toLowerCase(),
+        name: obs.name || obs.channelId || key,
+        url: obs.url ?? null,
+        status,
+        firstSeen: today,
+        lastChecked: today,
+        videosLogged: obs.usableCount,
+        emptyChecks: obs.usableCount > 0 ? 0 : 1,
+        queriesUsed: obs.query ? [obs.query] : [],
+        notes: obs.note ?? (obs.usableCount > 0 ? null : 'Checked with 0 usable recordings; skipped in future discovery'),
+      };
+      channels.push(rec);
+      byKey.set(key, rec);
+      if (n && !byName.has(n)) byName.set(n, rec);
+      added.push(rec);
+    }
+  }
+
+  const queriesTried = [...new Set([...(doc.queriesTried ?? []), ...queries.map(q => q.trim()).filter(Boolean)])].slice(-120);
+  return { doc: { version: 1, queriesTried, channels }, added, updated };
+}
+
+export function formatChannelsMd(doc: ChannelsDoc): string {
+  const byStatus = (s: ChannelStatus) => doc.channels.filter(c => c.status === s);
+  const rows = (list: ChannelRecord[]) => list.length
+    ? ['| Channel | Platform | Videos | Last checked | Notes |', '|---|---|---|---|---|',
+        ...list.map(c => `| ${c.url ? `[${c.name.replace(/\|/g, '/')}](${c.url})` : c.name.replace(/\|/g, '/')} | ${c.platform} | ${c.videosLogged} | ${c.lastChecked} | ${(c.notes || '—').replace(/\|/g, '/')} |`)].join('\n')
+    : '- none';
+  return [
+    '# Haitian Dawah — Discovered Sermon Channels',
+    '',
+    `Total channels tracked: **${doc.channels.length}** (${byStatus('priority').length} priority, ${byStatus('active').length} active, ${byStatus('exhausted').length} exhausted, ${byStatus('skip').length} skipped).`,
+    '',
+    '## Priority channels',
+    rows(byStatus('priority')),
+    '',
+    '## Active channels',
+    rows(byStatus('active')),
+    '',
+    '## Exhausted (already mined)',
+    rows(byStatus('exhausted')),
+    '',
+    '## Skipped (no usable recordings — never re-add)',
+    rows(byStatus('skip')),
+    '',
+    '## Search queries already tried',
+    doc.queriesTried.length ? doc.queriesTried.map(q => `- ${q}`).join('\n') : '- none yet',
+    '',
+  ].join('\n');
+}
+

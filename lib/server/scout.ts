@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { alive, readJson, storeDir, withJson } from './store';
 import { listRuns, patchRun, type RoutineRunInfo } from './runs';
 import type { Provider } from '../attribution';
-import { capPerSpeaker, parseJson3, pickCaptions, sourceKey, type Candidate, type Segment, type TranscriptKind } from '../scout';
+import { capPerSpeaker, channelKey, parseJson3, pickCaptions, sourceKey, type Candidate, type ChannelObservation, type ChannelRecord, type Segment, type TranscriptKind } from '../scout';
 
 // The Scout's media work, between its two model runs (kinds/dawah-scout.ts). After the search run,
 // Agent Hub opens every link itself with yt-dlp (title, channel, date, length and captions come from
@@ -21,7 +21,7 @@ const exec = promisify(execFile);
 
 export type Item = {
   key: string; url: string; candidate: Candidate; dir: string;
-  title: string; channel: string | null; published: string | null; durationMin: number | null; platform: string; lang: string | null;
+  title: string; channel: string | null; channelId?: string | null; channelUrl?: string | null; published: string | null; durationMin: number | null; platform: string; lang: string | null;
   transcript: TranscriptKind;
   /** ready: has words (or never will); queued/transcribing: waiting on the Kreyòl model; failed/skipped: no words, with a note */
   state: 'ready' | 'queued' | 'transcribing' | 'failed' | 'skipped';
@@ -61,7 +61,7 @@ export async function resolveLink(url: string): Promise<string> {
   return new URL(loc, u).href;
 }
 
-type Meta = { id: string; extractor_key?: string; extractor?: string; webpage_url?: string; title?: string; channel?: string; uploader?: string; upload_date?: string; duration?: number; language?: string;
+type Meta = { id: string; extractor_key?: string; extractor?: string; webpage_url?: string; title?: string; channel?: string; uploader?: string; channel_id?: string; channel_url?: string; uploader_url?: string; upload_date?: string; duration?: number; language?: string;
   subtitles?: Record<string, unknown>; automatic_captions?: Record<string, unknown>; _type?: string };
 
 async function meta(url: string): Promise<Meta> {
@@ -81,30 +81,65 @@ async function captions(url: string, dir: string, lang: string, auto: boolean): 
 const day = (d?: string) => (d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : null);
 export const segmentsOf = async (it: Pick<Item, 'dir'>): Promise<Segment[]> => JSON.parse(await fsp.readFile(path.join(it.dir, 'segments.json'), 'utf8').catch(() => '[]'));
 
-export type FetchLimits = { maxPerSpeaker: number; maxTranscribe: number; maxMinutes: number };
+export type FetchLimits = { maxPerSpeaker: number; maxTranscribe: number; maxMinutes: number; searchMode?: 'deep' | 'periodic'; channels?: ChannelRecord[] };
 /**
  * Open every candidate: follow the link, read the page's facts and captions, and decide what needs the
- * Kreyòl model. Links that don't open are dropped with the reason; known sources are skipped.
+ * Kreyòl model. Links that don't open are dropped with the reason; known sources and skipped/already-mined
+ * channels (in periodic discovery) are dropped. Returns channel observations so the registry stays current.
  */
-export async function fetchCandidates(cands: Candidate[], known: Set<string>, lim: FetchLimits): Promise<{ items: Item[]; dropped: string[] }> {
+export async function fetchCandidates(cands: Candidate[], known: Set<string>, lim: FetchLimits): Promise<{ items: Item[]; dropped: string[]; observations: ChannelObservation[] }> {
   const dropped: string[] = [];
   const opened: (Item & { who: string })[] = [];
   const seen = new Set<string>();
+  const chanByKey = new Map<string, ChannelRecord>();
+  for (const ch of lim.channels ?? []) chanByKey.set(ch.key, ch);
+  const obsMap = new Map<string, ChannelObservation>();
+  const noteObs = (platform: string, channelId: string | null, name: string, url: string | null, usable: boolean, failed: boolean) => {
+    const k = channelKey(platform, channelId, name);
+    if (!k) return;
+    const cur = obsMap.get(k) ?? { platform, channelId, name, url, usableCount: 0, failedCount: 0 };
+    if (usable) cur.usableCount++;
+    if (failed) cur.failedCount++;
+    if (url && !cur.url) cur.url = url;
+    obsMap.set(k, cur);
+  };
+
   for (const c of cands) {
     const label = c.title || c.url;
     let url: string, m: Meta;
     try { url = await resolveLink(c.url); }
     catch (e) { dropped.push(`${label}: ${(e as Error).message}`); continue; }
     try { m = await meta(url); }
-    catch (e) { dropped.push(`${label}: couldn’t open it (${String((e as Error).message).split('\n').find(l => /ERROR/.test(l))?.slice(0, 160) || 'not a recording yt-dlp can read'})`); continue; }
+    catch (e) {
+      dropped.push(`${label}: couldn’t open it (${String((e as Error).message).split('\n').find(l => /ERROR/.test(l))?.slice(0, 160) || 'not a recording yt-dlp can read'})`);
+      if (c.ministry || c.speaker) noteObs('youtube', null, c.ministry || c.speaker || '', null, false, true);
+      continue;
+    }
     const key = sourceKey(m.extractor_key || m.extractor || 'web', m.id);
     if (known.has(key)) { dropped.push(`${m.title || label}: already logged in an earlier run`); continue; }
     if (seen.has(key)) continue;
     seen.add(key);
+
+    const platform = (m.extractor_key || 'other').toLowerCase().replace(/[^a-z]/g, '') || 'other';
+    const chanName = m.channel || m.uploader || c.ministry || c.speaker || '';
+    const chanId = m.channel_id || null;
+    const chanUrl = m.channel_url || m.uploader_url || null;
+    const cKey = channelKey(platform, chanId, chanName);
+    const existingChan = cKey ? chanByKey.get(cKey) : undefined;
+    if (existingChan?.status === 'skip') {
+      dropped.push(`${m.title || label}: channel “${existingChan.name}” is marked skip`);
+      continue;
+    }
+    if (lim.searchMode === 'periodic' && existingChan && existingChan.status !== 'priority') {
+      dropped.push(`${m.title || label}: channel “${existingChan.name}” already discovered (${existingChan.status})`);
+      continue;
+    }
+
     const lang = c.languages?.[0] ?? (m.language ? m.language.slice(0, 2).toLowerCase() : null);
     opened.push({
-      key, url: m.webpage_url || url, candidate: c, dir: mediaDir(key), title: m.title || c.title || '(untitled)', channel: m.channel || m.uploader || null,
-      published: day(m.upload_date), durationMin: m.duration ? Math.round(m.duration / 60) : null, platform: (m.extractor_key || 'other').toLowerCase().replace(/[^a-z]/g, '') || 'other',
+      key, url: m.webpage_url || url, candidate: c, dir: mediaDir(key), title: m.title || c.title || '(untitled)',
+      channel: m.channel || m.uploader || null, channelId: chanId, channelUrl: chanUrl,
+      published: day(m.upload_date), durationMin: m.duration ? Math.round(m.duration / 60) : null, platform,
       lang, transcript: 'none', state: 'skipped', who: c.speaker || m.channel || m.uploader || key,
       ...({ subs: m.subtitles, auto: m.automatic_captions } as object),
     } as Item & { who: string });
@@ -122,6 +157,7 @@ export async function fetchCandidates(cands: Candidate[], known: Set<string>, li
     if (cached.length) {
       const kind = await fsp.readFile(path.join(it.dir, 'kind.txt'), 'utf8').catch(() => 'machine-transcript');
       items.push({ ...it, transcript: kind.trim() as TranscriptKind, state: 'ready' });
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, true, false);
       continue;
     }
     const pick = pickCaptions(it.lang, subs, auto);
@@ -133,18 +169,32 @@ export async function fetchCandidates(cands: Candidate[], known: Set<string>, li
           await fsp.writeFile(path.join(it.dir, 'segments.json'), JSON.stringify(segs));
           await fsp.writeFile(path.join(it.dir, 'kind.txt'), kind);
           items.push({ ...it, transcript: kind, state: 'ready' });
+          noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, true, false);
           continue;
         }
       } catch { /* fall through to transcription */ }
     }
-    if (it.lang && it.lang !== 'ht') { items.push({ ...it, state: 'skipped', note: `no captions in ${it.lang === 'fr' ? 'French' : 'English'}; only Kreyòl audio is transcribed here` }); continue; }
-    if (it.durationMin === null) { items.push({ ...it, state: 'skipped', note: 'length unknown (live or unfinished?), not transcribed' }); continue; }
-    if (it.durationMin > lim.maxMinutes) { items.push({ ...it, state: 'skipped', note: `${it.durationMin} min is over the ${lim.maxMinutes}-minute transcription limit` }); continue; }
+    if (it.lang && it.lang !== 'ht') {
+      items.push({ ...it, state: 'skipped', note: `no captions in ${it.lang === 'fr' ? 'French' : 'English'}; only Kreyòl audio is transcribed here` });
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, false, true);
+      continue;
+    }
+    if (it.durationMin === null) {
+      items.push({ ...it, state: 'skipped', note: 'length unknown (live or unfinished?), not transcribed' });
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, false, true);
+      continue;
+    }
+    if (it.durationMin > lim.maxMinutes) {
+      items.push({ ...it, state: 'skipped', note: `${it.durationMin} min is over the ${lim.maxMinutes}-minute transcription limit` });
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, false, true);
+      continue;
+    }
     if (queued >= lim.maxTranscribe) { items.push({ ...it, state: 'skipped', note: `over this run’s limit of ${lim.maxTranscribe} transcriptions; worth transcribing later` }); continue; }
     queued++;
     items.push({ ...it, state: 'queued' });
+    noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, true, false);
   }
-  return { items, dropped };
+  return { items, dropped, observations: [...obsMap.values()] };
 }
 
 export async function createBatch(b: Omit<Batch, 'id' | 'createdAt' | 'state'>): Promise<Batch> {

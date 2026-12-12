@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0 — 2026-12-12
+- **Scout YouTube-first channel registry & deep / periodic discovery** (`dawah-scout`):
+  - Persistent `reference/channels.json` + `.md` tracks every discovered channel (`priority`, `active`, `exhausted`, `skip`) and `queriesTried`. Channels that yield 0 usable videos move to `skip` (after 2 empty checks) and are never re-added.
+  - `searchMode: 'deep'` (initial YouTube-first sweep) vs `'periodic'` (skips already-discovered non-priority channels in code and rotates new search queries/strategies to uncover newly active accounts).
+
 ## 0.26.1 — 2026-12-12
 - **The Scout's Kreyòl transcriber saves as it goes.** It works in blocks of about 2 minutes of audio, each cut at a quiet moment, and saves after every block. A transcription stopped for time (the Mac short on memory) resumes from its last saved block instead of starting over, so a stop loses at most one block. Before, nothing was saved until the end: the first Scout job lost three attempts of 111 minutes each on one sermon.
 - An attempt that saved new blocks no longer counts against the 3 tries. While a transcription runs, the job shows how many minutes are saved.

@@ -64,7 +64,7 @@ async function setup(m: M) {
   const { assignment } = await m.reserveAssignment(a.id, 'taqwa:haitian-dawah', 'antigravity');
   await m.attachRun(a.id, assignment.id, 'setup', 'agy-assignment-conv');
   await m.upsertRoutine({ id: 'rahhal-scout', name: 'Sermon scout', kind: 'dawah-scout', agentId: a.id, assignmentId: assignment.id, buildingId: 'taqwa:haitian-dawah', providers: ['antigravity'],
-    model: 'gemini-test', maxCandidates: 10, maxPerSpeaker: 1, maxTranscribe: 3, maxMinutes: 90, maxExcerpts: 2, outDir: path.join(home, 'inbox'), brief: '# Run brief\nFind sermons on spiritual warfare.' });
+    model: 'gemini-test', maxCandidates: 10, maxPerSpeaker: 1, maxTranscribe: 3, maxMinutes: 90, maxExcerpts: 2, outDir: path.join(home, 'inbox'), channelsFile: path.join(home, 'channels.json'), brief: '# Run brief\nFind sermons on spiritual warfare.' });
 }
 const args = async (stage: string) => JSON.parse(await fsp.readFile(`${process.env.FAKE_ARGS_FILE}.${stage}`, 'utf8')) as string[];
 
@@ -214,5 +214,54 @@ describe('a transcription stopped for time', () => {
       expect(it).toMatchObject({ state: 'ready', transcript: 'machine-transcript', savedBlocks: 4 }); // 5 attempts, more than MAX_TRIES (3)
       expect(it.tries ?? 0).toBe(0);
     } finally { delete process.env.AGENT_HUB_SCOUT_RETRY_MS; delete process.env.AGENT_HUB_SCOUT_TIME_FACTOR; }
+  });
+});
+
+describe('YouTube-first channel registry (deep vs periodic discovery)', () => {
+  it('tracks newly discovered channels, never duplicates, skips dead channels, and periodic mode skips already-discovered non-priority accounts', async () => {
+    const { mergeChannels } = await import('@/lib/scout');
+    const init = mergeChannels({ version: 1, queriesTried: [], channels: [] }, [
+      { platform: 'youtube', channelId: 'UC1', name: 'Legliz Bethel', url: 'https://youtube.com/@bethel', usableCount: 1, failedCount: 0 },
+      { platform: 'youtube', channelId: 'UC_DEAD', name: 'Dead Channel', url: null, usableCount: 0, failedCount: 1 },
+    ], '2026-12-12', ['batay espirityèl']);
+    expect(init.added).toHaveLength(2);
+    expect(init.doc.channels.find(c => c.key === 'youtube:UC1')?.status).toBe('active');
+    expect(init.doc.channels.find(c => c.key === 'youtube:UC_DEAD')?.status).toBe('skip');
+    expect(init.doc.queriesTried).toEqual(['batay espirityèl']);
+
+    // Re-observing UC1 adds to videosLogged without creating a duplicate row
+    const second = mergeChannels(init.doc, [
+      { platform: 'youtube', channelId: 'UC1', name: 'Legliz Bethel', usableCount: 2, failedCount: 0 },
+    ], '2026-12-13', ['batay espirityèl', 'san Jezi']);
+    expect(second.added).toHaveLength(0);
+    expect(second.doc.channels.find(c => c.key === 'youtube:UC1')?.videosLogged).toBe(3);
+    expect(second.doc.queriesTried).toEqual(['batay espirityèl', 'san Jezi']);
+
+    // E2E periodic mode: Legliz Bethel Miami is already active in channels.json, so periodic mode drops it in code
+    const m = await mods();
+    await setup(m);
+    const chanFile = path.join(home, 'channels.json');
+    await fsp.writeFile(chanFile, JSON.stringify({
+      version: 1,
+      queriesTried: ['batay espirityèl'],
+      channels: [
+        { key: 'youtube:name:legliz bethel miami', platform: 'youtube', name: 'Legliz Bethel Miami', url: null, status: 'active', firstSeen: '2026-12-11', lastChecked: '2026-12-11', videosLogged: 1, emptyChecks: 0, queriesUsed: [], notes: null },
+        { key: 'youtube:name:legliz okap', platform: 'youtube', name: 'Legliz Okap', url: null, status: 'skip', firstSeen: '2026-12-11', lastChecked: '2026-12-11', videosLogged: 0, emptyChecks: 2, queriesUsed: [], notes: null },
+      ],
+    }));
+    const rt = (await m.readRoutines()).routines.find(r => r.id === 'rahhal-scout')!;
+    if (rt.kind !== 'dawah-scout') throw new Error('expected dawah-scout');
+    await m.upsertRoutine({ ...rt, searchMode: 'periodic' });
+    await m.runRoutine('rahhal-scout');
+    const runs = await settle(m);
+    const searchRun = runs.find(r => !r.routine?.stage)!;
+    expect(searchRun.text).toContain('Channel registry (YouTube-first, mode: periodic)');
+    expect(searchRun.text).toContain('Skipped channels (NEVER propose these again): Legliz Okap');
+    expect(searchRun.text).toContain('Already discovered (1) — DO NOT propose these again');
+    // Only french1 (Église Port-au-Prince, new channel) was opened; Legliz Bethel Miami & Legliz Okap were dropped
+    const b = (await m.readBatches()).batches[0];
+    expect(b.items.map(i => i.url)).toEqual([Y('french1')]);
+    const savedChan = JSON.parse(await fsp.readFile(chanFile, 'utf8'));
+    expect(savedChan.channels.some((c: { name: string }) => c.name === 'Église Port-au-Prince')).toBe(true);
   });
 });
