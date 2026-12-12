@@ -77,6 +77,13 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
   - Corrected: Qur'an refs get "(to verify)" (non-refs removed); `words.use` keeps only glossary terms not marked avoid; `builds_on` keeps only earlier lessons; path is cut at 8.
   - Writes `strategy/series.json` (current) and `strategy/series/<date>-<run>.json` + `.md` (every version). A run needs a dossier it hasn't read.
 
+- **Scriptwriter** (kind `dawah-script`; `lib/server/kinds/dawah-script.ts`, checks `lib/dawah-script.ts`): **Khatib** (Codex, read-only sandbox with web search, a new conversation per run).
+  - Each run drafts the first lesson of `strategy/series.json`, in series order, that has no draft (ledger key = lesson id + normalised title, so a retitled lesson is drafted again).
+  - Prompt: the curriculum mission and `agents/roles/scriptwriter.md`, the series outline, the lesson, the dossier findings it rests on, and the sermon excerpts behind them (through the analysts' insight evidence, max 12). Also the glossary's non-"use" terms.
+  - Refused: fewer than 3 sections with text, or Qur'an/hadith wording (a quoted span of 6+ words beside a Qur'an/hadith mention, or "Allah says / the Prophet said" before a quote). Scripture goes in only as `[QURAN …]`, `[HADITH …]`, `[BIBLE …]` placeholders.
+  - Noted for reviewers: Qur'an placeholders not in the lesson's list (and listed ones left out), Bible verses written out, glossary "avoid" terms, length outside ±25% of `minutes` at 130 words a minute, and a last section with no question.
+  - Writes `drafts/<lesson>-<title>/<date>-<run>.md` + `.json` with status "awaiting the Quranic Validator".
+
 ## Options (`.env.local`, optional)
 - `AGENT_HUB_WINDOW_HOURS` — how far back sessions count as agents (default 72).
 - `AGENT_HUB_PERMISSION_MODE` — passed to `claude --permission-mode` for runs started here. Unset = Claude Code's own default (tools that need approval are refused in headless runs).
