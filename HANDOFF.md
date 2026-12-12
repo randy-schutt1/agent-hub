@@ -1,5 +1,11 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-11 night, v0.25.0): Dawah Director (Qayyim) — 13-agent Haitian Dawah team complete
+- **Qayyim** `e2dc6b13` (roster, Claude, default `claude-opus-5-5`; owner's pick), assignment `4803856a` in Haitian Dawah. Top of the 13-agent org (`reportsTo: (none)`); **Naqib** (`234111d6`), **Mudabbir** (`4b25c41b`), and **Mushrif** (`867b356f`) now report to him (`reportsTo: e2dc6b13`).
+  - Routine `qayyim-plan` (`dawah-director`, `maxTasks` 4, `maxCreoleRevisions` 2): reads Scout records, dossiers, Murshid's unread dossiers, and `validationStates()` across `strategy/series.json`; reports Meccan 4-theme coverage (`who-god-is`, `unseen`, `afterlife`, `prophets`), module readiness, human-scholar holds, and owner escalations.
+  - Pre-dispatch gate (`filterDirectorPlan`): enforces chain of command (routine tasks may target only `naqib-plan`, `mudabbir-plan`, `mushrif-plan`; messages only the three managers) and module readiness (blocks idle Strategy or scholar-held Validation).
+  - **Not verified live yet:** persona run `27523ce2` hit Claude's 5-hour usage limit (`resets 11pm (America/New_York)`), so Qayyim's chat session isn't bound yet (same as Baligh `a052e78f` and Adib `9673761f` — Retry those three runs after 11 PM ET; all routines use `freshSession: true`). `qayyim-plan` has not run live on real drafts yet (covered by `tests/dawah-director.test.ts`).
+
 ## Where things stand (2026-12-11 night, v0.24.0): Validation Manager (Mushrif)
 - **Mushrif** `867b356f` (roster, Antigravity `gemini-4-neon-high`; owner's pick), assignment `fda3425c` in Haitian Dawah. Persona run `9a1dab3c` (`gemini-4-neon-high`) answered in character and edited no files. **Mutqin** (`d7d49c2f`), **Baligh** (`0fe1c988`), and **Adib** (`e1bf3397`) now report to him (`reportsTo: 867b356f`). Mushrif's `reportsTo` will be set once the Director (Agent #13) is built.
   - Routine `mushrif-plan` (`dawah-validation-lead`, `maxTasks` 6, `maxCreoleRevisions` 2): reads the live validation board via `validationStates()`, separates actionable queues from human-scholar holds (`awaiting-scholar`, `needs-scholar`) and escalations, and blocks dispatching any validation routine whose input queue is empty (`filterValidationPlan`, enforced in code before `team.ts` `dispatch` so no plan can bypass the human scholar gate).
