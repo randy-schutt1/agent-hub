@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 — 2026-12-11
+- **Adib, the Peer Reviewer** (`dawah-peer-review`, Claude): final Kreyòl review after Mutqin's Kreyòl back-check passes (`ready-for-peer-review`).
+  - Auto-starts 2 s after a passing back-check; enforces the 6-item checklist (`natural_kreyol`, `pastoral_tone`, `audience_fit`, `glossary_ok`, `spoken_flow`, `scripture_untouched`) in code, refuses Qur'an/hadith quotes from memory, validates section names/quotes on requested changes, and escalates to `needs-owner` after `maxRevisions`.
+  - On `approve`, writes `<draft>.peer.json/.md` and publishes the final Kreyòl lesson to `lessons/<id>-<slug>.md/.json` with full provenance (draft, validation, human scholar sign-off, Kreyòl, back-check, peer review). On `revise-creole`, loops back to Baligh and then Mutqin's back-check before reviewing again.
+
 ## 0.21.0 — 2026-12-11
 - **Baligh, the Haitian Creole Linguist** (`dawah-creole`, Claude): transcreates scholar-approved English scripts into spoken Haitian Creole (Kreyòl), using `research/glossary.json` and `reference/vokabile-seed.tsv`.
   - **Human scholar gate enforced:** never starts without a valid `<draft>.scholar.json` matching the draft and validation run; auto-starts 2 s after `POST /api/dawah/scholar` sign-off or a `revise-creole` back-check (up to `maxRevisions`).

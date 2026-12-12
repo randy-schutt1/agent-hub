@@ -10,6 +10,7 @@ import {
   checkBackCheck, checkEnglishValidation, checkScholarApproval,
   type Backcheck, type BackcheckStatus, type EnglishValidation, type ResolvedQuranRef, type ScholarApproval, type ValidationStatus,
 } from '../../dawah-validate';
+import type { PeerReview, PeerStatus } from '../../dawah-peer';
 import { resolveDraftQuranRefs } from '../quran-source';
 import { lessonStates, readJson, type LessonState } from './dawah-script';
 import type { FinishFail, FinishOk, Kind } from './types';
@@ -50,11 +51,12 @@ export type StoredCreoleDraft = {
   sections: { name: string; text: string }[];
 };
 export type StoredBackcheck = Backcheck & { draft: string; creoleRun: string; run: string; date: string };
+export type StoredPeer = PeerReview & { draft: string; creoleRun: string; backcheckRun: string; run: string; date: string; creoleRevision: number };
 
 export type PipelineStage =
   | 'not drafted' | 'awaiting review' | 'revise' | 'needs-owner'
   | 'awaiting-validation' | 'validation-revise' | 'awaiting-scholar'
-  | 'scholar-approved' | 'awaiting-backcheck' | BackcheckStatus;
+  | 'scholar-approved' | 'awaiting-backcheck' | BackcheckStatus | PeerStatus;
 
 export type ValidationLessonState = LessonState & {
   validation: StoredValidation | null;
@@ -62,6 +64,7 @@ export type ValidationLessonState = LessonState & {
   scholarReasons: string[];
   creole: StoredCreoleDraft | null;
   backcheck: StoredBackcheck | null;
+  peer: StoredPeer | null;
   stage: PipelineStage;
 };
 
@@ -72,20 +75,20 @@ export async function validationStates(rootDir: string, scriptRoutineId: string)
   for (const s of states) {
     const file = s.latest?.data?.file;
     if (s.state !== 'ready-for-validation') {
-      out.push({ ...s, validation: null, scholar: null, scholarReasons: [], creole: null, backcheck: null, stage: s.state });
+      out.push({ ...s, validation: null, scholar: null, scholarReasons: [], creole: null, backcheck: null, peer: null, stage: s.state });
       continue;
     }
     if (!file) {
-      out.push({ ...s, validation: null, scholar: null, scholarReasons: [], creole: null, backcheck: null, stage: 'not drafted' });
+      out.push({ ...s, validation: null, scholar: null, scholarReasons: [], creole: null, backcheck: null, peer: null, stage: 'not drafted' });
       continue;
     }
     const validation = await readJson<StoredValidation | null>(validationFile(file), null);
     if (!validation) {
-      out.push({ ...s, validation: null, scholar: null, scholarReasons: [], creole: null, backcheck: null, stage: 'awaiting-validation' });
+      out.push({ ...s, validation: null, scholar: null, scholarReasons: [], creole: null, backcheck: null, peer: null, stage: 'awaiting-validation' });
       continue;
     }
     if (validation.status !== 'awaiting-scholar') {
-      out.push({ ...s, validation, scholar: null, scholarReasons: [], creole: null, backcheck: null, stage: 'validation-revise' });
+      out.push({ ...s, validation, scholar: null, scholarReasons: [], creole: null, backcheck: null, peer: null, stage: 'validation-revise' });
       continue;
     }
     const rawScholar = await readJson<unknown>(scholarFile(file), null);
@@ -96,20 +99,29 @@ export async function validationStates(rootDir: string, scriptRoutineId: string)
       unresolved: validation.unresolved ?? [],
     });
     if (!gate.ok) {
-      out.push({ ...s, validation, scholar: null, scholarReasons: gate.reasons, creole: null, backcheck: null, stage: 'awaiting-scholar' });
+      out.push({ ...s, validation, scholar: null, scholarReasons: gate.reasons, creole: null, backcheck: null, peer: null, stage: 'awaiting-scholar' });
       continue;
     }
     const creole = await readJson<StoredCreoleDraft | null>(creoleFile(file), null);
     if (!creole || !Array.isArray(creole.sections) || !creole.sections.length) {
-      out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole: null, backcheck: null, stage: 'scholar-approved' });
+      out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole: null, backcheck: null, peer: null, stage: 'scholar-approved' });
       continue;
     }
     const backcheck = await readJson<StoredBackcheck | null>(backcheckFile(file), null);
     if (!backcheck || backcheck.creoleRun !== creole.run) {
-      out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole, backcheck, stage: 'awaiting-backcheck' });
+      out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole, backcheck, peer: null, stage: 'awaiting-backcheck' });
       continue;
     }
-    out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole, backcheck, stage: backcheck.status });
+    if (backcheck.status !== 'ready-for-peer-review') {
+      out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole, backcheck, peer: null, stage: backcheck.status });
+      continue;
+    }
+    const peer = await readJson<StoredPeer | null>(file.replace(/\.md$/, '') + '.peer.json', null);
+    if (!peer || peer.creoleRun !== creole.run) {
+      out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole, backcheck, peer, stage: 'ready-for-peer-review' });
+      continue;
+    }
+    out.push({ ...s, validation, scholar: gate.approval, scholarReasons: [], creole, backcheck, peer, stage: peer.status });
   }
   return { states: out };
 }
@@ -364,6 +376,7 @@ A short back-check report in plain English, then, last, the Kreyòl back-check J
     await withLedger(rt.id, l => { l.items = [...(l.items ?? []), { kind: rt.kind, key: `${input.draft}|${stored.creoleRun}`, runId: r.id, at, outcome: backcheck.status, data: { mode: 'back-check', lesson: input.key, creoleRun: stored.creoleRun } }]; });
     setTimeout(() => { void maybeStartBackcheck().catch(() => {}); }, 2000).unref?.();
     if (backcheck.status === 'revise-creole') setTimeout(() => { void import('./dawah-creole').then(m => m.maybeStartCreole()).catch(() => {}); }, 2000).unref?.();
+    if (backcheck.status === 'ready-for-peer-review') setTimeout(() => { void import('./dawah-peer').then(m => m.maybeStartPeerReview()).catch(() => {}); }, 2000).unref?.();
     return {
       outcome: 'success',
       counts: { issues: backcheck.issues.length, missingCreole: backcheck.missing_creole_quran.length },

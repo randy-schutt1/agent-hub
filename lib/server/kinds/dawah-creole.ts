@@ -45,7 +45,7 @@ async function nextCreole(rt: CreoleRoutine): Promise<ValidationLessonState | nu
   const { states } = await validationStates(root(rt), rt.scriptRoutineId);
   const maxRev = rt.maxRevisions ?? 2;
   return states.find(s =>
-    s.stage === 'scholar-approved' || (s.stage === 'revise-creole' && (s.creole?.revision ?? 0) < maxRev),
+    s.stage === 'scholar-approved' || ((s.stage === 'revise-creole' || s.stage === 'peer-revise-creole') && (s.creole?.revision ?? 0) < maxRev),
   ) ?? null;
 }
 
@@ -132,11 +132,19 @@ export const creoleKind: Kind<CreoleRoutine> = {
     }).join('\n') || '- no Qur’an references in this lesson';
 
     const resolvedScholarRefs = Object.entries(scholar.resolved_refs ?? {}).map(([k, v]) => `- **${k}** (scholar-approved English): “${v}”`).join('\n');
-    const redo = revision && next.backcheck ? `\n\n## This is revision ${revision}: the Quranic Validator sent your last Kreyòl draft back
+    const redo = revision && next.stage === 'peer-revise-creole' && next.peer
+      ? `\n\n## This is revision ${revision}: the Peer Reviewer sent your last Kreyòl draft back
+${next.peer.summary ? `${next.peer.summary}\n` : ''}${next.peer.changes.map(ch => `- ${ch.section ? `**${ch.section}**: ` : ''}${ch.quote ? `“${ch.quote}” → ` : ''}${ch.ask}`).join('\n')}
+
+### Your previous Kreyòl draft
+${prevMd.replace(/\n## Agent Hub's checks[\s\S]*$/, '').trim()}`
+      : revision && next.backcheck
+        ? `\n\n## This is revision ${revision}: the Quranic Validator sent your last Kreyòl draft back
 ${next.backcheck.summary ? `${next.backcheck.summary}\n` : ''}${next.backcheck.issues.map(i => `- [${i.severity}] **${i.section}**: ${i.quote ? `“${i.quote}” — ` : ''}${i.issue}${i.fix ? ` → ${i.fix}` : ''}`).join('\n')}
 
 ### Your previous Kreyòl draft
-${prevMd.replace(/\n## Agent Hub's checks[\s\S]*$/, '').trim()}` : '';
+${prevMd.replace(/\n## Agent Hub's checks[\s\S]*$/, '').trim()}`
+        : '';
 
     return {
       extra: `${mission}\n\n${role}
