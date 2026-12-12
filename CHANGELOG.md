@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 — 2026-12-11
+- **Baligh, the Haitian Creole Linguist** (`dawah-creole`, Claude): transcreates scholar-approved English scripts into spoken Haitian Creole (Kreyòl), using `research/glossary.json` and `reference/vokabile-seed.tsv`.
+  - **Human scholar gate enforced:** never starts without a valid `<draft>.scholar.json` matching the draft and validation run; auto-starts 2 s after `POST /api/dawah/scholar` sign-off or a `revise-creole` back-check (up to `maxRevisions`).
+  - **Imam-approved Qur'an spliced in code:** verbatim `quran_ht` approved Kreyòl (or scholar `creole_overrides`) is spliced into `[QURAN …]` placeholders by code; unapproved ayahs must stay as placeholders (paraphrasing them or quoting scripture from memory is refused).
+  - **Glossary approval:** validates `glossary_reviews` against `research/glossary.json` and marks approved proposals `approved`.
+  - Writes `<draft>.ht.json/.md` and auto-triggers Mutqin's Kreyòl back-check 2 s later.
+
 ## 0.20.0 — 2026-12-11
 - **Mutqin, the Quranic Validator** (`dawah-validate`, Claude): checks every `ready-for-validation` English draft before the human scholar, and back-checks the Kreyòl transcreation after the Creole Linguist.
   - **Approved text from code, never memory:** English Qur'an ayahs are read from `quran-creole-translation-platform/lib/reference/en-saheeh.json` (Saheeh International) and spliced into `<draft>.validated.json/.md` in code. Imam-approved Kreyòl and Uthmani Arabic are read (`GET` only) from Supabase `quran_ht`, strictly filtering to approved statuses (`ai_drafted` and `awaiting_review` are never treated as approved). Any unresolved Qur'an reference and every `[HADITH …]` placeholder stays untouched and flagged. Any Validator output quoting Qur'an or hadith wording not supplied by code is refused.

@@ -363,6 +363,7 @@ A short back-check report in plain English, then, last, the Kreyòl back-check J
     const at = new Date().toISOString();
     await withLedger(rt.id, l => { l.items = [...(l.items ?? []), { kind: rt.kind, key: `${input.draft}|${stored.creoleRun}`, runId: r.id, at, outcome: backcheck.status, data: { mode: 'back-check', lesson: input.key, creoleRun: stored.creoleRun } }]; });
     setTimeout(() => { void maybeStartBackcheck().catch(() => {}); }, 2000).unref?.();
+    if (backcheck.status === 'revise-creole') setTimeout(() => { void import('./dawah-creole').then(m => m.maybeStartCreole()).catch(() => {}); }, 2000).unref?.();
     return {
       outcome: 'success',
       counts: { issues: backcheck.issues.length, missingCreole: backcheck.missing_creole_quran.length },
