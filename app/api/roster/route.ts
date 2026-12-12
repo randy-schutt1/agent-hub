@@ -4,7 +4,7 @@ import { listRuns, startRun } from '@/lib/server/runs';
 import { buildingFolder } from '@/lib/server/buildings';
 import {
   PROVIDERS, RosterError, adoptSession, assignmentKeys, attachRun, bindAssignments, createAgent, decorate, dropAssignment, endAssignment,
-  personaPrompt, reserveAssignment, retireAgent, updateAgent, withRoster,
+  personaPrompt, reserveAssignment, retireAgent, setAssignmentProvider, updateAgent, withRoster,
 } from '@/lib/server/roster';
 import { agentKey, runTarget, type Provider } from '@/lib/attribution';
 import { ModelError, modelFields } from '@/lib/server/modelpick';
@@ -31,11 +31,13 @@ export async function GET(req: Request) {
         // the assignment's latest run: its summon, a routine or fallback run for it, or the newest message to one of its sessions
         const keys = assignmentKeys(s);
         const run = [...runs].reverse().find(r => r.id === s.runId || r.assignmentId === s.id || keys.includes(runTarget(r) ?? ''));
+        const asgRoutines = routines.filter(x => x.assignmentId === s.id);
         return {
           ...s, ...place(s.buildingId), agentId: key,
           live: liveAgent ? { state: liveAgent.state, title: liveAgent.title, last: liveAgent.last, ask: liveAgent.ask, ageSec: liveAgent.ageSec, canMessage: liveAgent.canMessage !== false, model: liveAgent.model ?? null } : null,
           run: run ? { id: run.id, kind: run.kind, agent: run.agent, status: run.status, result: run.result, model: run.model ?? null, modelSource: run.modelSource ?? null, ranModel: run.ranModel ?? null, startedAt: run.startedAt, routine: !!run.routine } : null,
-          routine: routines.find(x => x.assignmentId === s.id) ?? null,
+          routine: asgRoutines[0] ?? null,
+          routines: asgRoutines,
         };
       }),
     })),
@@ -55,6 +57,7 @@ export async function POST(req: Request) {
       case 'update': return Response.json({ agent: await updateAgent(String(body.agentId), body) });
       case 'retire': return Response.json({ agent: await retireAgent(String(body.agentId)) });
       case 'end': await endAssignment(String(body.agentId), String(body.assignmentId)); return Response.json({ ok: true });
+      case 'set-provider': return Response.json({ assignment: await setAssignmentProvider(String(body.agentId), String(body.assignmentId), body.provider) });
       case 'adopt': {
         const session = (await listAgents()).find(a => a.id === body.sessionAgentId);
         if (!session) throw new RosterError('That session is no longer in the recent window.', 404);

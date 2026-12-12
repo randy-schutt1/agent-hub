@@ -162,6 +162,65 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 #roster .tog.off{background:#d0d0c8}#roster .tog.off:after{left:1px}
 #roster .chip{font-family:var(--font-pixel);font-size:9px;border:2px solid #2a2a3a;border-radius:4px;padding:0 4px;background:#fff;white-space:nowrap}
 #roster .chip.warn{background:#ffe9a8}
+/* roster Balance tab */
+#roster .balview{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;padding:28px 18px 14px;gap:10px}
+#roster .bal-top{display:flex;flex-direction:column;gap:8px;flex:none}
+#roster .bal-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#roster .bal-card{text-align:left;background:#fff;border:3px solid #2a2a3a;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;box-shadow:0 3px 0 #2a2a3a;transition:transform .08s,background .1s}
+#roster .bal-card:hover{background:#f4f7fc}
+#roster .bal-card.on{background:#dfe8f8;border-color:#3d6ab0;transform:translateY(1px);box-shadow:0 2px 0 #3d6ab0}
+#roster .bal-ch{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+#roster .bal-cn{font-family:var(--font-pixel);font-size:11px;color:#2a2a3a}
+#roster .bal-pct{font-family:var(--font-pixel);font-size:10px;color:#3d6ab0}
+#roster .bal-big{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:19px}
+#roster .bal-big b{font-family:var(--font-pixel);font-size:20px;color:#2a2a3a}
+#roster .bal-pau{font-size:16px;color:#888}
+#roster .bal-meter{height:7px;background:#e6e6de;border:2px solid #2a2a3a;border-radius:999px;overflow:hidden}
+#roster .bal-meter i{display:block;height:100%;background:#3d6ab0}
+#roster .bal-card.p-claude .bal-meter i{background:#d97742}
+#roster .bal-card.p-codex .bal-meter i{background:#2ea06c}
+#roster .bal-card.p-antigravity .bal-meter i{background:#3d6ab0}
+#roster .bal-meta{display:flex;gap:10px;flex-wrap:wrap;font-size:17px;color:#666}
+#roster .bal-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#roster .bal-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#roster .bal-flbl{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:19px}
+#roster .bal-flbl select{font-size:19px;padding:1px 6px}
+#roster .bal-chip{font-family:var(--font-pixel);font-size:9px;background:#fff;border:2px solid #2a2a3a;border-radius:6px;padding:3px 8px;color:#404050}
+#roster .bal-chip.on{background:#dfe8f8;border-color:#3d6ab0}
+#roster .bal-hint{font-size:18px;color:#666}
+#roster .bal-st{font-family:var(--font-pixel);font-size:10px;color:#3d6ab0}
+#roster .bal-st.ok{color:#1f8a52}
+#roster .bal-wrap{flex:1;min-height:0;overflow:auto;border:3px solid #2a2a3a;border-radius:8px;background:#fff}
+#roster .bal-tbl{width:100%;border-collapse:separate;border-spacing:0;margin:0;font-size:19px}
+#roster .bal-tbl thead th{position:sticky;top:0;z-index:2;background:#eef2f8;font-family:var(--font-pixel);font-size:10px;color:#3d6ab0;text-align:left;padding:6px 8px;border-bottom:3px solid #2a2a3a}
+#roster .bal-tbl tbody th,#roster .bal-tbl tbody td{text-align:left;padding:5px 8px;border-bottom:1px solid #e6e6de;vertical-align:middle;font-weight:400}
+#roster .bal-tbl tr.bal-ag th,#roster .bal-tbl tr.bal-ag td{background:#f8f8f0;border-top:2px solid #c8c8c0}
+#roster .bal-tbl tr.bal-ag:first-child th,#roster .bal-tbl tr.bal-ag:first-child td{border-top:0}
+#roster .bal-tbl tr.bal-rt.paused th,#roster .bal-tbl tr.bal-rt.paused td{opacity:.62}
+#roster .bal-who{display:flex;align-items:center;gap:8px}
+#roster .bal-who .pp{transform:scale(.78);transform-origin:left center;margin-right:-6px}
+#roster .bal-name{font-family:var(--font-pixel);font-size:11px;color:#2a2a3a;text-decoration:underline;text-underline-offset:2px}
+#roster .bal-name:hover{color:#3d6ab0}
+#roster .bal-who small{display:block;font-size:16px;color:#777;line-height:1}
+#roster .bal-indent{color:#888;margin-right:6px}
+#roster .bal-tag{display:inline;margin-left:6px;font-size:15px;color:#888}
+#roster .bal-rt-name{margin-right:8px}
+#roster .bal-cap{display:inline;margin-left:6px;font-family:var(--font-pixel);font-size:8px;color:#888;border:1px solid #c8c8c0;border-radius:4px;padding:0 4px}
+#roster .bal-cell{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#roster .bal-tbl select{font-size:18px;padding:1px 5px;border-width:2px;max-width:210px}
+#roster .bal-sync{font-family:var(--font-pixel);font-size:9px;background:#ffd23f;border:2px solid #2a2a3a;border-radius:5px;padding:2px 6px}
+#roster .bal-sync:disabled{opacity:.5}
+#roster .bal-fbs{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#roster .bal-fb{display:inline-flex;align-items:center;gap:3px;border:2px solid #2a2a3a;border-radius:5px;padding:0 5px;background:#f8f8f0;font-size:17px;white-space:nowrap}
+#roster .bal-fb .bal-arr{color:#888}
+#roster .bal-fb button{font-size:15px;padding:0 2px;color:#404050;line-height:1}
+#roster .bal-fb button:hover{color:#e04848}
+#roster .bal-addfb{font-size:17px;color:#3d6ab0;border-style:dashed}
+#roster .bal-mute{color:#888;font-size:17px}
+#roster .bal-mp{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+#roster .bal-tbl .mp select{max-width:210px;font-size:17px}
+#roster .bal-tbl .mp input{width:170px;font-size:17px}
+@media (max-width:720px){#roster .bal-cards{grid-template-columns:1fr}}
 /* talking to a team lead (mockup 3 A) */
 #teamtoday{position:fixed;inset:0;background:rgba(10,14,30,.45);display:grid;place-items:center;z-index:30;color:#404050}
 #teamtoday .box{position:relative;width:min(820px,94vw);max-height:84vh;overflow:auto;padding:14px 18px;font-size:22px;background:#f8f8f0;border:4px solid #4a5a78;border-radius:8px;box-shadow:0 0 0 3px #f8f8f0,0 0 0 6px #2a2a3a,6px 8px 0 6px rgba(0,0,0,.35)}

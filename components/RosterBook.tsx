@@ -5,13 +5,14 @@ import { modelLabel, type ModelSource, type ModelsReport, type PickProvider } fr
 import ModelPicker from './ModelPicker';
 import { Person } from './Person';
 import TeamView from './TeamView';
+import BalanceView from './BalanceView';
 
 type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
 type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean; model: string | null } | null;
 type AsgRun = { id: string; kind: 'message' | 'summon'; agent: Provider; status: 'running' | 'done' | 'failed'; result?: string; model: string | null; modelSource: ModelSource | null; ranModel: string | null; startedAt: string; routine?: boolean };
-type Routine = { id: string; name: string; providers: Provider[]; schedule: string; nextRun: string | null; lastSuccess: string | null; reportRunId: string | null;
+type Routine = { id: string; name: string; kind?: string; providers: Provider[]; paused?: boolean; inline?: boolean; model?: string | null; schedule: string; nextRun: string | null; lastSuccess: string | null; reportRunId: string | null;
   last: { id: string; status: string; provider: Provider; outcome: string | null; counts: Record<string, number> | null; summary?: string | null; note: string | null } | null };
-type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null; routine: Routine | null };
+type Asg = { id: string; buildingId: string; buildingName: string; town: string; provider: Provider; origin: string; agentId?: string; live: Live; run: AsgRun | null; routine: Routine | null; routines?: Routine[] };
 type RAgent = { id: string; name: string; provider: Provider; persona: string; specialty?: string; role?: string; reportsTo?: string; look: Look; models?: Partial<Record<PickProvider, string>>; assignments: Asg[] };
 type Free = { id: string; name: string; role: string; kind: Provider; title: string; state: string; ageSec: number; buildingName: string; town: string };
 type Bld = { id: string; name: string; town: string; district?: string; hasFolder: boolean };
@@ -36,9 +37,9 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
 }) {
   const [data, setData] = useState<Data | null>(null);
   // focus: an agent id, 'new', or 'team:<id>' (open the Team tab on that agent)
-  const [sel, setSel] = useState<string | null>(focus?.startsWith('team:') ? focus.slice(5) : focus === 'new' ? null : focus ?? null);
+  const [sel, setSel] = useState<string | null>(focus?.startsWith('team:') ? focus.slice(5) : focus === 'new' || focus === 'balance' ? null : focus ?? null);
   const [mode, setMode] = useState<'view' | 'new' | 'edit' | 'assign' | 'retire'>(focus === 'new' ? 'new' : 'view');
-  const [tab, setTab] = useState<'agents' | 'team'>(focus?.startsWith('team:') ? 'team' : 'agents');
+  const [tab, setTab] = useState<'agents' | 'team' | 'balance'>(focus?.startsWith('team:') ? 'team' : focus === 'balance' ? 'balance' : 'agents');
   const [err, setErr] = useState('');
   const [msgFor, setMsgFor] = useState<string | null>(null);
   const [models, setModels] = useState<ModelsReport | null>(null);
@@ -62,8 +63,15 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
   return (
     <div id="roster" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="book">
-        <div className="tabs"><button className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>Agents</button><button className={tab === 'team' ? 'on' : ''} onClick={() => { setTab('team'); setErr(''); }}>Team</button><button onClick={onOrg}>Org</button></div>
-        {tab === 'team' ? (<>{err && <div className="err teamerr">{err}</div>}<TeamView focus={sel} onGoAgent={onGoAgent} onError={setErr} /></>) : (<>
+        <div className="tabs">
+          <button className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>Agents</button>
+          <button className={tab === 'team' ? 'on' : ''} onClick={() => { setTab('team'); setErr(''); }}>Team</button>
+          <button className={tab === 'balance' ? 'on' : ''} onClick={() => { setTab('balance'); setErr(''); }}>Balance</button>
+          <button onClick={onOrg}>Org</button>
+        </div>
+        {tab === 'team' ? (<>{err && <div className="err teamerr">{err}</div>}<TeamView focus={sel} onGoAgent={onGoAgent} onError={setErr} /></>) : tab === 'balance' ? (
+          <>{err && <div className="err teamerr">{err}</div>}<BalanceView agents={data?.agents ?? []} models={models} onAct={act} onSelectAgent={id => { setSel(id); setMode('view'); setTab('agents'); setErr(''); }} /></>
+        ) : (<>
         <div className="side">
           <h2>ROSTER <button className="btn" onClick={() => { setMode('new'); setErr(''); }}>+ New</button></h2>
           {data?.agents.map(a => (
@@ -180,7 +188,7 @@ function Row({ s, models, agentModels, agentDefault, open, onToggle, onSend, onR
       {running && rt && (
         <tr className="msg"><td colSpan={4}><div className="line">
           <span className="lbl">Run {rt.name} on</span>
-          <select value={rtCli} onChange={e => { setRtCli(e.target.value as Provider); setModel(''); }}>{rt.providers.filter(p => p !== 'antigravity').map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select>
+          <select value={rtCli} onChange={e => { setRtCli(e.target.value as Provider); setModel(''); }}>{(rt.inline ? rt.providers : rt.providers.filter(p => p !== 'antigravity')).map(p => <option key={p} value={p}>{CLI[p]}</option>)}</select>
           <ModelPicker provider={rtCli} value={model} onChange={setModel} models={models} agentDefault={agentModels?.[rtCli as PickProvider]} />
           <button className="btn" onClick={async () => { if (await onRunRoutine(rtCli, model)) setRunning(false); }}>Run</button>
         </div></td></tr>
@@ -200,7 +208,7 @@ function Row({ s, models, agentModels, agentDefault, open, onToggle, onSend, onR
 function AgentForm({ providers, agents, models, initial, onSave, onCancel }: { providers: Provider[]; agents: RAgent[]; models: ModelsReport | null; initial?: RAgent; onSave(v: { name: string; specialty: string; role: string; reportsTo: string; provider: Provider; persona: string; look: Look; models: Record<PickProvider, string> }): void; onCancel(): void }) {
   const [role, setRole] = useState(initial?.role ?? '');
   const [reportsTo, setReportsTo] = useState(initial?.reportsTo ?? '');
-  const [defaults, setDefaults] = useState<Record<PickProvider, string>>({ claude: initial?.models?.claude ?? '', codex: initial?.models?.codex ?? '', gemini: initial?.models?.gemini ?? '' });
+  const [defaults, setDefaults] = useState<Record<PickProvider, string>>({ claude: initial?.models?.claude ?? '', codex: initial?.models?.codex ?? '', gemini: initial?.models?.gemini ?? '', antigravity: initial?.models?.antigravity ?? '' });
   const [name, setName] = useState(initial?.name ?? '');
   const [specialty, setSpecialty] = useState(initial?.specialty ?? '');
   const [provider, setProvider] = useState<Provider>(initial?.provider ?? 'claude');
@@ -222,7 +230,7 @@ function AgentForm({ providers, agents, models, initial, onSave, onCancel }: { p
       <label>Persona <small>(sent as the first prompt of every new assignment)</small>
         <textarea value={persona} maxLength={600} rows={3} onChange={e => setPersona(e.target.value)} placeholder="e.g. Careful engineer. Tests first, small PRs, explains trade-offs." /></label>
       <div className="defaults"><b>Default models</b> <small>(used when a run doesn’t pick one; a run’s own choice never changes these)</small>
-        {(['claude', 'codex', 'gemini'] as PickProvider[]).map(p => (
+        {(['claude', 'codex', 'antigravity', 'gemini'] as PickProvider[]).map(p => (
           <label key={p} className="dm">{CLI[p]} <ModelPicker provider={p} value={defaults[p]} onChange={v => setDefaults(d => ({ ...d, [p]: v }))} models={models} forDefault /></label>
         ))}
       </div>

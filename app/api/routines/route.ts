@@ -1,6 +1,7 @@
 import { guard } from '@/lib/server/guard';
-import { finishRoutineRuns, reportFor, routineSummaries, runRoutine, setPaused, upsertRoutine, RoutineError, type Routine } from '@/lib/server/routines';
-import { knownKind } from '@/lib/server/kinds';
+import { finishRoutineRuns, reportFor, routineSummaries, runRoutine, setPaused, updateRoutineConfig, upsertRoutine, RoutineError, type Routine } from '@/lib/server/routines';
+import { kindOf, knownKind } from '@/lib/server/kinds';
+import { normalizeRoutineProviders } from '@/lib/balance';
 import { readRoster } from '@/lib/server/roster';
 import { ModelError } from '@/lib/server/modelpick';
 import { PROVIDERS } from '@/lib/server/roster';
@@ -10,6 +11,7 @@ import type { Provider } from '@/lib/attribution';
 // GET ?report=ID → that run's report, as plain text (markdown)
 // POST { op: 'run', id, provider?, model?, trigger? } → start a run now (the daily tick sends trigger 'schedule')
 // POST { op: 'save', routine, brief? } → create or update a routine for a live roster assignment (keeps its lastSuccessAt)
+// POST { op: 'configure', id, providers?, model? } → update a routine's CLI priority/fallback list and/or Antigravity model
 // POST { op: 'pause', id, paused } → pause or resume a routine (a paused routine never starts: not by schedule, dispatch or Run now)
 export async function GET(req: Request) {
   const blocked = guard(req); if (blocked) return blocked;
@@ -32,10 +34,12 @@ export async function POST(req: Request) {
       const ok = roster.agents.some(a => a.id === r?.agentId && !a.retiredAt && a.assignments.some(s => s.id === r.assignmentId && !s.endedAt && s.buildingId === r.buildingId));
       if (!r?.id || !/^[a-z0-9-]{2,40}$/.test(r.id) || !ok) throw new RoutineError('A routine needs an id (a-z, 0-9, -) and a live roster assignment in its building.');
       if (!knownKind(r.kind)) throw new RoutineError('Unknown routine kind.');
-      if (!Array.isArray(r.providers) || !r.providers.length || r.providers.some(p => !PROVIDERS.includes(p))) throw new RoutineError('providers must list CLIs.');
-      const saved = await upsertRoutine({ ...r, brief: typeof body.brief === 'string' ? body.brief : undefined } as Parameters<typeof upsertRoutine>[0]);
+      const norm = normalizeRoutineProviders(r.providers, !!kindOf(r).inline);
+      if (!norm.ok) throw new RoutineError(norm.error);
+      const saved = await upsertRoutine({ ...r, providers: norm.providers, brief: typeof body.brief === 'string' ? body.brief : undefined } as Parameters<typeof upsertRoutine>[0]);
       return Response.json({ routine: saved });
     }
+    if (body.op === 'configure') return Response.json({ routine: await updateRoutineConfig(String(body.id || ''), { providers: body.providers, model: body.model }) });
     if (body.op === 'pause') return Response.json({ routine: await setPaused(String(body.id || ''), body.paused !== false) });
     if (body.op !== 'run') throw new RoutineError('Unknown op.');
     const provider = PROVIDERS.includes(body.provider) ? body.provider as Provider : undefined;

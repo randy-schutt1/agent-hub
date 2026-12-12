@@ -8,8 +8,8 @@
 // The choice only ever becomes a command-line flag for that run. It never changes the agent's default,
 // Agent Hub's defaults, or the CLI's own settings.
 
-export type PickProvider = 'claude' | 'codex' | 'gemini';
-export const PICK_PROVIDERS: PickProvider[] = ['claude', 'codex', 'gemini'];
+export type PickProvider = 'claude' | 'codex' | 'gemini' | 'antigravity';
+export const PICK_PROVIDERS: PickProvider[] = ['claude', 'codex', 'gemini', 'antigravity'];
 export const isPickProvider = (p: unknown): p is PickProvider => PICK_PROVIDERS.includes(p as PickProvider);
 export type ModelSource = 'run' | 'agent' | 'hub' | 'cli';
 export const SOURCE_LABEL: Record<ModelSource, string> = { run: 'chosen for this run', agent: 'agent default', hub: 'Agent Hub default', cli: 'CLI default' };

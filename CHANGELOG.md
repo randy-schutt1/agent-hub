@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 — 2026-12-11
+- **Provider Balance tab** (Roster Book → **Balance**): view live workload distribution across **Claude Code**, **Codex**, and **Antigravity** (plus **Gemini CLI** when used) with active routine counts, share bars, fallbacks, assignments, and agent defaults.
+  - Click any subscription card or project filter to focus the matrix, then edit each agent's default CLI, chat assignment CLI, routine primary CLI, fallback chain (`+ Fallback`, reorder, remove), pause switch, and model inline.
+  - One-click **Sync** aligns an agent's assignments and eligible routines to its default CLI.
+  - Switching an assignment's chat CLI (`POST /api/roster { op: 'set-provider' }`) preserves prior sessions in `alt` and restores them if you switch back.
+  - Configuring a routine (`POST /api/routines { op: 'configure' }`) enforces the `inline` rule in both UI and API: non-inline routines (like JobPilot) block Antigravity (`no Agy`), while inline dawah routines can freely move across all three subscriptions.
+- **Antigravity model picker**: `/api/models` now reads `agy models`, and agents support per-CLI Antigravity default models alongside routine-level overrides (`routine → agent default → AGENT_HUB_AGY_MODEL → CLI default`).
+
 ## 0.21.0 — 2026-12-11
 - **Baligh, the Haitian Creole Linguist** (`dawah-creole`, Claude): transcreates scholar-approved English scripts into spoken Haitian Creole (Kreyòl), using `research/glossary.json` and `reference/vokabile-seed.tsv`.
   - **Human scholar gate enforced:** never starts without a valid `<draft>.scholar.json` matching the draft and validation run; auto-starts 2 s after `POST /api/dawah/scholar` sign-off or a `revise-creole` back-check (up to `maxRevisions`).
