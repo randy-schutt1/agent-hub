@@ -1,6 +1,10 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11 evening, v0.13.0): Dawah Scout (Rahhal), Ethnographer (Fahim), Comparative Theologian (Munsif)
+## Where things stand (2026-12-11 evening, v0.14.0): the dawah research team — Rahhal (Scout), Fahim, Munsif, Lisan
+- **Lisan** `3e7d8820` (roster, Antigravity), assignment `ee5fde72` in Haitian Dawah.
+  - Routine `lisan-glossary` (`dawah-research`, role `lexicographer`, `gemini-4-neon-high`).
+  - Seed list: curriculum `reference/vokabile-seed.tsv` (246 entries from Vokabilè Islamik Ayisyen). Team glossary: curriculum `research/glossary.json` (created on his first run).
+  - Not run live yet: a watcher in this session starts him (with Fahim and Munsif) when the Scout's records land.
 - **Munsif** `f29f3a70` (roster, Antigravity), assignment `0046f424` in Haitian Dawah.
   - Routine `munsif-theology` (`dawah-research`, role `comparative-theologian`, `gemini-4-neon-high`). Not scheduled; not run live yet.
   - A watcher in this session starts it when the Scout's records land, next to Fahim's.
