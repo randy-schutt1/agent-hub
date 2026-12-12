@@ -106,7 +106,7 @@ describe('the Scriptwriter routine', () => {
     const dir = (await fsp.readdir(path.join(root(), 'drafts')))[0];
     expect(dir).toBe('L1-bondye-se-youn');
     const md = await fsp.readFile(path.join(root(), 'drafts', dir, (await fsp.readdir(path.join(root(), 'drafts', dir))).find(f => f.endsWith('.md'))!), 'utf8');
-    expect(md).toMatch(/Status: awaiting the Quranic Validator/);
+    expect(md).toMatch(/Status: awaiting the Strategy Manager’s review/);
     expect(md).toMatch(/Qur’an placeholders not in the lesson’s list: 50:16/);
     // the next run takes lesson 2
     await m.runRoutine('khatib-scripts');

@@ -3,7 +3,8 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { buildingFolder } from '../buildings';
 import { readRoster } from '../roster';
-import { dispatch, readInbox, readPlans, teamRoutines } from '../team';
+import { readInbox, readPlans, teamRoutines } from '../team';
+import { finishPlan } from './lead-plan';
 import { readRoutines, RoutineError, withLedger, type ResearchLeadRoutine } from '../routine-store';
 import { listRuns } from '../runs';
 import { lastJsonBlock } from '../../leads';
@@ -179,18 +180,6 @@ You plan and hand out work; you do none of it yourself. Agent Hub checks every t
       return { outcome: 'success', counts: { findings: res.dossier.findings.length, dropped: res.rejected.length, conflicts: res.dossier.conflicts.length, gaps: res.dossier.gaps.length },
         summary: `Dossier for ${file}: ${res.dossier.findings.length} findings (${strength})`, body: `\n## Dossier (${c.agentName})\n\n${parsed.report}\n\n${checks}\n\nSaved: ${base}.json and .md\n` };
     }
-    if ('error' in parsed) return { fail: `${rt.name} finished without a usable plan: ${parsed.error.replace('lead list', 'task list')}` };
-    const plan = await dispatch(rt.agentId, parsed.json, { runId: r.id, kind: 'routine', maxTasks: rt.maxTasks });
-    if ('error' in plan) return { fail: `${rt.name}’s plan couldn’t be used: ${plan.error}` };
-    const started = plan.tasks.filter(t => t.state !== 'refused' && t.state !== 'failed');
-    const refused = plan.tasks.filter(t => t.state === 'refused' || t.state === 'failed');
-    const body = [
-      `- Plan ${plan.id}: **${started.length} task${started.length === 1 ? '' : 's'}** handed out${refused.length ? `, ${refused.length} refused or failed to start` : ''}`,
-      plan.brief ? `\n> ${plan.brief}` : '', '', '## Tasks',
-      plan.tasks.length ? plan.tasks.map(t => `- ${t.i}. ${t.agentName ?? t.agent}: ${t.routineName ? `“${t.routineName}”` : `message “${(t.message || '').slice(0, 120)}”`}${t.after !== undefined ? ` (after ${t.after})` : ''} — **${t.state}**${t.reason ? `: ${t.reason}` : ''}`).join('\n') : '- None.',
-      '', `## ${c.agentName}’s note`, '', parsed.report || '(no note)',
-    ].join('\n');
-    return { outcome: 'success', counts: { tasks: started.length, refused: refused.length }, body,
-      summary: started.length ? `Planned ${started.length} research task${started.length === 1 ? '' : 's'}${refused.length ? ` (${refused.length} refused)` : ''}` : 'Nothing to hand out' };
+    return finishPlan(rt, r, text, c, 'research');
   },
 };
