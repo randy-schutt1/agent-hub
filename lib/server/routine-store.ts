@@ -92,9 +92,24 @@ export type ScriptRoutine = Base & {
   /** the curriculum folder (default: the building's folder) */
   rootDir?: string;
 };
-export type Routine = LeadsRoutine | CurateRoutine | ApplyRoutine | OutreachRoutine | FollowupRoutine | PlanRoutine | ScoutRoutine | ResearchRoutine | ResearchLeadRoutine | StrategyRoutine | ScriptRoutine;
+/** Mudabbir, the dawah Strategy Manager: "plan" hands out the Strategy team's work; "review" judges each new draft (ready, revise, or the owner after maxRevisions). */
+export type StrategyLeadRoutine = Base & {
+  kind: 'dawah-strategy-lead';
+  mode: 'plan' | 'review';
+  model?: string;
+  /** the Dawah Strategist's and the Scriptwriter's routines */
+  strategyRoutineId: string; scriptRoutineId: string;
+  maxTasks: number;
+  /** redrafts a lesson gets before a draft that still isn't ready goes to the owner */
+  maxRevisions: number;
+  /** review: after a review, hand the Scriptwriter the next lesson that needs work */
+  nextDraft?: boolean;
+  /** the curriculum folder (default: the building's folder) */
+  rootDir?: string;
+};
+export type Routine = LeadsRoutine | CurateRoutine | ApplyRoutine | OutreachRoutine | FollowupRoutine | PlanRoutine | ScoutRoutine | ResearchRoutine | ResearchLeadRoutine | StrategyRoutine | ScriptRoutine | StrategyLeadRoutine;
 export type RoutineKindName = Routine['kind'];
-export const KINDS: RoutineKindName[] = ['jobpilot-leads', 'jobpilot-curate', 'jobpilot-apply', 'outreach-drafts', 'application-followup', 'orchestrator-plan', 'dawah-scout', 'dawah-research', 'dawah-research-lead', 'dawah-strategy', 'dawah-script'];
+export const KINDS: RoutineKindName[] = ['jobpilot-leads', 'jobpilot-curate', 'jobpilot-apply', 'outreach-drafts', 'application-followup', 'orchestrator-plan', 'dawah-scout', 'dawah-research', 'dawah-research-lead', 'dawah-strategy', 'dawah-script', 'dawah-strategy-lead'];
 
 type Routines = { version: 1; routines: Routine[] };
 const SPEC = { name: 'routines', empty: (): Routines => ({ version: 1, routines: [] }), valid: (v: unknown): v is Routines => !!v && Array.isArray((v as Routines).routines) };
@@ -123,7 +138,7 @@ export async function withLedger<T>(id: string, fn: (l: Ledger) => T | Promise<T
 export class RoutineError extends Error { status = 400; constructor(m: string, s = 400) { super(m); this.status = s; } }
 
 /** Create or update a routine (setup script / API). Keeps lastSuccessAt; never duplicates an id. */
-export const upsertRoutine = (input: (Omit<LeadsRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<CurateRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ApplyRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<OutreachRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<FollowupRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<PlanRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ScoutRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ResearchRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ResearchLeadRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<StrategyRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ScriptRoutine, 'createdAt' | 'lastSuccessAt'>) & { brief?: string }) => withRoutines(async r => {
+export const upsertRoutine = (input: (Omit<LeadsRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<CurateRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ApplyRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<OutreachRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<FollowupRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<PlanRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ScoutRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ResearchRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ResearchLeadRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<StrategyRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<ScriptRoutine, 'createdAt' | 'lastSuccessAt'> | Omit<StrategyLeadRoutine, 'createdAt' | 'lastSuccessAt'>) & { brief?: string }) => withRoutines(async r => {
   const { brief, ...rest } = input;
   delete (rest as Partial<Routine>).lastSuccessAt; // only a successful run moves it
   const i = r.routines.findIndex(x => x.id === rest.id);

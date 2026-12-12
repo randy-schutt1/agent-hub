@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 — 2026-12-11
+- **Mudabbir, the Strategy Manager** (`dawah-strategy-lead`, Claude), lead of Murshid and Khatib:
+  - **plan**: sees which dossiers the Strategist hasn't read and where each lesson stands (not drafted, awaiting review, revise, ready for validation, needs you), and hands out the Strategy team's work.
+  - **review**: starts by itself when a draft lands and judges it against its lesson plan: bridge, every step of the path, the closing question, the Meccan scope, tone, scripture as placeholders. Verdict: ready for the Quranic Validator, or back to the Scriptwriter with changes that name the section and quote it.
+  - Agent Hub turns a "ready" into a revise when his own checklist or path says otherwise. After the revisions allowed (1, set in his routine), a draft that still isn't ready goes to you.
+  - After each review Agent Hub hands Khatib the next lesson that needs work, so drafting runs on its own until every lesson is ready or waiting on you.
+- Khatib redrafts a lesson sent back for revision, with his last draft and the changes asked in his prompt. New drafts now say "awaiting the Strategy Manager's review".
+
 ## 0.17.0 — 2026-12-11
 - **Khatib, the Scriptwriter** (`dawah-script`, ChatGPT/Codex): drafts the next lesson of the series as an English spoken-word script, from the lesson plan, the findings it rests on and the real sermon excerpts behind them.
   - Scripture goes in only as placeholders (`[QURAN 112:1-4]`, `[HADITH …]`, `[BIBLE …]`); a draft that quotes Qur'an or hadith wording is refused.

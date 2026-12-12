@@ -78,11 +78,19 @@ A local web app that shows your AI agents as people in a pixel-art world. Each F
   - Writes `strategy/series.json` (current) and `strategy/series/<date>-<run>.json` + `.md` (every version). A run needs a dossier it hasn't read.
 
 - **Scriptwriter** (kind `dawah-script`; `lib/server/kinds/dawah-script.ts`, checks `lib/dawah-script.ts`): **Khatib** (Codex, read-only sandbox with web search, a new conversation per run).
-  - Each run drafts the first lesson of `strategy/series.json`, in series order, that has no draft (ledger key = lesson id + normalised title, so a retitled lesson is drafted again).
-  - Prompt: the curriculum mission and `agents/roles/scriptwriter.md`, the series outline, the lesson, the dossier findings it rests on, and the sermon excerpts behind them (through the analysts' insight evidence, max 12). Also the glossary's non-"use" terms.
+  - Each run takes the first lesson of `strategy/series.json`, in series order, that needs work: one with no draft, or one whose newest draft the Strategy Manager sent back (`revise`). Drafts per lesson come from his ledger (key = lesson id + normalised title, so a retitled lesson is drafted again); `lessonStates` gives every lesson's state.
+  - Prompt: the curriculum mission and `agents/roles/scriptwriter.md`, the series outline, the lesson, the dossier findings it rests on, and the sermon excerpts behind them (through the analysts' insight evidence, max 12). Also the glossary's non-"use" terms. For a revision: the changes asked and his last draft.
   - Refused: fewer than 3 sections with text, or Qur'an/hadith wording (a quoted span of 6+ words beside a Qur'an/hadith mention, or "Allah says / the Prophet said" before a quote). Scripture goes in only as `[QURAN …]`, `[HADITH …]`, `[BIBLE …]` placeholders.
   - Noted for reviewers: Qur'an placeholders not in the lesson's list (and listed ones left out), Bible verses written out, glossary "avoid" terms, length outside ±25% of `minutes` at 130 words a minute, and a last section with no question.
-  - Writes `drafts/<lesson>-<title>/<date>-<run>.md` + `.json` with status "awaiting the Quranic Validator".
+  - Writes `drafts/<lesson>-<title>/<date>-<run>.md` + `.json` (with `revision` and the draft it replaces), status "awaiting the Strategy Manager's review", then starts the review 2 s later.
+
+- **Dawah Strategy Manager** (kind `dawah-strategy-lead`, `mode`; `lib/server/kinds/dawah-strategy-lead.ts`, checks `lib/dawah-review.ts`): **Mudabbir** (Claude), the lead of Murshid and Khatib (`reportsTo`). Inline prompt; role file `agents/roles/strategy-manager.md`.
+  - **plan** (`mudabbir-plan`): sees each dossier and whether the Strategist has read it (Murshid's ledger), every lesson's state (not drafted, awaiting review, revise, ready-for-validation, needs-owner), the team inbox, his last plans and the team contract. Answers with the dispatch JSON. A routine appears once per plan, so Khatib's routine is handed out once.
+  - **review** (`mudabbir-review`): starts by itself (trigger `dispatch`) when a draft is awaiting review and no review is in flight. Takes the first lesson, in series order, whose newest draft has no review. Prompt: mission, role file, the lesson plan, the findings it rests on, his last review of that lesson (on a revision), and the draft with Agent Hub's checks.
+    - Checks: the verdict must be ready or revise. The checklist (bridge, path, reflection, scope, tone, scripture) counts only items marked `true`. `path` must map every step of the lesson's path to a real section. Reflection is not met when the last section asks no question.
+    - "ready" with an unmet item or an unmapped step becomes revise; unmet items and missing steps are added as changes. A change must name a real section (else dropped); a quote not in that section is removed. Revise with no change left fails the run.
+    - Status: ready → `ready-for-validation`; revise → `revise`, or `needs-owner` once the draft is revision `maxRevisions` or later (1 in his routine).
+    - Writes `<draft>.review.json` + `.review.md` beside the draft. Then, unless `nextDraft: false`, it dispatches Khatib's routine when any lesson is not drafted or sent back, and looks for the next draft to review.
 
 ## Options (`.env.local`, optional)
 - `AGENT_HUB_WINDOW_HOURS` — how far back sessions count as agents (default 72).
