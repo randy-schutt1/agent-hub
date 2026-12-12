@@ -95,11 +95,11 @@ describe('run store', () => {
     ];
     await fsp.mkdir(path.join(home, 'runs'), { recursive: true });
     await fsp.writeFile(path.join(home, 'runs.json'), JSON.stringify(old));
-    await fsp.writeFile(path.join(home, 'runs', 'old2.out'), JSON.stringify({ is_error: false, result: 'bye', session_id: 'abc' }));
+    await fsp.writeFile(path.join(home, 'runs', 'old2.out'), JSON.stringify({ is_error: false, result: 'bye', session_id: 'abc' }) + '\nSessionEnd hook failed: Hook cancelled\n');
     const { listRuns } = await freshModule();
     const runs = await listRuns();
     expect(runs.map(r => r.id)).toEqual(['old1', 'old2']);
-    expect(runs[1]).toMatchObject({ status: 'done', result: 'bye' }); // dead pid → output parsed
+    expect(runs[1]).toMatchObject({ status: 'done', result: 'bye' }); // dead pid → output parsed even with trailing hook log lines
   });
 
   it('an unreadable runs.json is set aside, not overwritten', async () => {
