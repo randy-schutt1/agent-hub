@@ -1,8 +1,15 @@
 # Changelog
 
-## 0.25.1 — 2026-12-12
+## 0.26.1 — 2026-12-12
 - **The Scout's Kreyòl transcriber saves as it goes.** It works in blocks of about 2 minutes of audio, each cut at a quiet moment, and saves after every block. A transcription stopped for time (the Mac short on memory) resumes from its last saved block instead of starting over, so a stop loses at most one block. Before, nothing was saved until the end: the first Scout job lost three attempts of 111 minutes each on one sermon.
 - An attempt that saved new blocks no longer counts against the 3 tries. While a transcription runs, the job shows how many minutes are saved.
+
+## 0.26.0 — 2026-12-12
+- **Unified Roster & Org UI** (press `R`, or open Org from the Guild Hall):
+  - **Consistent professional look & dark mode**: Agents, Team, Balance, and Org now share one cohesive modal shell with Org's clean system-font light/dark design language.
+  - **Persistent navigation from Org**: Org renders inside the same modal with the fixed **Agents · Team · Balance · Org** header bar, so you can switch back to any tab from Org without closing it.
+  - **Profile pictures everywhere** (`components/AgentAvatar.tsx`, `lib/avatars.ts`): circular ringed headshots replace pixel sprites across Agents, Team, Balance, and Org, with 20 new matching studio portraits in `public/org/` covering every active roster agent (plus automatic ringed monogram fallback for new agents).
+  - **Multi-project / category Org explorer** (`lib/org-projects.ts`): navigate between **App Development** (Technology Director), **Haitian Dawah** (Qayyim → Research, Strategy, Validation & Quality), **JobPilot**, **Marketing & Growth**, **All Roster**, and any other active project org — keeping overlapping agents visible in every category they belong to.
 
 ## 0.25.0 — 2026-12-11
 - **Qayyim, the Dawah Director** (`dawah-director`, Claude), completing the 13-agent Haitian dawah curriculum team as lead of Naqib (Research Manager), Mudabbir (Strategy Manager), and Mushrif (Validation Manager):

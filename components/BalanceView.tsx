@@ -8,7 +8,7 @@ import {
 import type { Look } from '@/lib/looks';
 import { isModelId, type ModelsReport, type PickProvider } from '@/lib/models';
 import ModelPicker from './ModelPicker';
-import { Person } from './Person';
+import AgentAvatar from './AgentAvatar';
 
 export type BalanceRoutine = {
   id: string; name: string; kind?: string; providers: Provider[]; paused?: boolean;
@@ -280,7 +280,7 @@ export default function BalanceView({ agents, models, onAct, onSelectAgent }: {
                     <tr className="bal-ag">
                       <th scope="row">
                         <div className="bal-who">
-                          <Person look={a.look} />
+                          <AgentAvatar name={a.name} look={a.look} size={32} />
                           <div>
                             <button type="button" className="bal-name" onClick={() => onSelectAgent(a.id)} title="Open in Agents tab">
                               {a.name}

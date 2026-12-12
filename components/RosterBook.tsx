@@ -3,9 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LOOKS, type Look } from '@/lib/looks';
 import { modelLabel, type ModelSource, type ModelsReport, type PickProvider } from '@/lib/models';
 import ModelPicker from './ModelPicker';
-import { Person } from './Person';
+import AgentAvatar from './AgentAvatar';
 import TeamView from './TeamView';
 import BalanceView from './BalanceView';
+import OrgChart from './OrgChart';
 
 type Provider = 'claude' | 'codex' | 'gemini' | 'antigravity';
 type Live = { state: string; title: string; last: string; ask?: string; ageSec: number; canMessage: boolean; model: string | null } | null;
@@ -32,14 +33,16 @@ const asgState = (s: Asg) => s.run?.status === 'running' ? 'working' : s.run?.st
 
 const worst = (a: RAgent) => a.assignments.some(s => ['waiting', 'error'].includes(asgState(s))) ? 'waiting' : a.assignments.some(s => asgState(s) === 'working') ? 'working' : 'idle';
 
-export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, onChanged, onOrg }: {
-  focus?: string | null; onClose(): void; onGoAgent(agentId: string): void; onGoBuilding(buildingId: string): void; onChanged(): void; onOrg(): void;
+export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, onChanged }: {
+  focus?: string | null; onClose(): void; onGoAgent(agentId: string): void; onGoBuilding(buildingId: string): void; onChanged(): void;
 }) {
   const [data, setData] = useState<Data | null>(null);
-  // focus: an agent id, 'new', or 'team:<id>' (open the Team tab on that agent)
-  const [sel, setSel] = useState<string | null>(focus?.startsWith('team:') ? focus.slice(5) : focus === 'new' || focus === 'balance' ? null : focus ?? null);
+  // focus: an agent id, 'new', 'balance', 'org', or 'team:<id>' (open the Team tab on that agent)
+  const [sel, setSel] = useState<string | null>(focus?.startsWith('team:') ? focus.slice(5) : focus === 'new' || focus === 'balance' || focus === 'org' ? null : focus ?? null);
   const [mode, setMode] = useState<'view' | 'new' | 'edit' | 'assign' | 'retire'>(focus === 'new' ? 'new' : 'view');
-  const [tab, setTab] = useState<'agents' | 'team' | 'balance'>(focus?.startsWith('team:') ? 'team' : focus === 'balance' ? 'balance' : 'agents');
+  const [tab, setTab] = useState<'agents' | 'team' | 'balance' | 'org'>(
+    focus?.startsWith('team:') ? 'team' : focus === 'balance' ? 'balance' : focus === 'org' ? 'org' : 'agents',
+  );
   const [err, setErr] = useState('');
   const [msgFor, setMsgFor] = useState<string | null>(null);
   const [models, setModels] = useState<ModelsReport | null>(null);
@@ -60,23 +63,49 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
     try { const j = await post(url, body); await load(); onChanged(); return j; } catch (e) { setErr((e as Error).message); return null; }
   };
 
+  const totalRoutines = useMemo(
+    () => (data?.agents ?? []).reduce((n, a) => n + a.assignments.reduce((m, s) => m + (s.routines ? s.routines.length : s.routine ? 1 : 0), 0), 0),
+    [data],
+  );
+
   return (
     <div id="roster" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="book">
-        <div className="tabs">
-          <button className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>Agents</button>
-          <button className={tab === 'team' ? 'on' : ''} onClick={() => { setTab('team'); setErr(''); }}>Team</button>
-          <button className={tab === 'balance' ? 'on' : ''} onClick={() => { setTab('balance'); setErr(''); }}>Balance</button>
-          <button onClick={onOrg}>Org</button>
-        </div>
-        {tab === 'team' ? (<>{err && <div className="err teamerr">{err}</div>}<TeamView focus={sel} onGoAgent={onGoAgent} onError={setErr} /></>) : tab === 'balance' ? (
+        <header className="rb-hd">
+          <div className="rb-brand">
+            <h1>Agent Hub</h1>
+            <span className="rb-sub">
+              {data ? `${data.agents.length} agent${data.agents.length === 1 ? '' : 's'} · ${totalRoutines} routine${totalRoutines === 1 ? '' : 's'}` : 'Roster'}
+            </span>
+          </div>
+          <div className="seg rb-nav" role="tablist" aria-label="Roster sections">
+            <button role="tab" aria-selected={tab === 'agents'} className={tab === 'agents' ? 'on' : ''} onClick={() => { setTab('agents'); setErr(''); }}>Agents</button>
+            <button role="tab" aria-selected={tab === 'team'} className={tab === 'team' ? 'on' : ''} onClick={() => { setTab('team'); setErr(''); }}>Team</button>
+            <button role="tab" aria-selected={tab === 'balance'} className={tab === 'balance' ? 'on' : ''} onClick={() => { setTab('balance'); setErr(''); }}>Balance</button>
+            <button role="tab" aria-selected={tab === 'org'} className={tab === 'org' ? 'on' : ''} onClick={() => { setTab('org'); setErr(''); }}>Org</button>
+          </div>
+          <button className="close" aria-label="Close" title="Close (Esc)" onClick={onClose}>✕</button>
+        </header>
+        <div className="rb-body">
+        {tab === 'org' ? (
+          <OrgChart
+            embedded
+            rosterAgents={data?.agents ?? []}
+            onClose={onClose}
+            onGoDesk={onGoAgent}
+            onSelectAgent={id => { setSel(id); setMode('view'); setTab('agents'); setErr(''); }}
+            onOpenBalance={() => { setTab('balance'); setErr(''); }}
+          />
+        ) : tab === 'team' ? (
+          <>{err && <div className="err teamerr">{err}</div>}<TeamView focus={sel} onGoAgent={onGoAgent} onError={setErr} /></>
+        ) : tab === 'balance' ? (
           <>{err && <div className="err teamerr">{err}</div>}<BalanceView agents={data?.agents ?? []} models={models} onAct={act} onSelectAgent={id => { setSel(id); setMode('view'); setTab('agents'); setErr(''); }} /></>
         ) : (<>
         <div className="side">
-          <h2>ROSTER <button className="btn" onClick={() => { setMode('new'); setErr(''); }}>+ New</button></h2>
+          <h2>Roster <button className="btn" onClick={() => { setMode('new'); setErr(''); }}>+ New</button></h2>
           {data?.agents.map(a => (
             <div key={a.id} className={'ag' + (agent?.id === a.id && mode !== 'new' ? ' sel' : '')} onClick={() => { setSel(a.id); setMode('view'); setErr(''); }}>
-              <Person look={a.look} />
+              <AgentAvatar name={a.name} look={a.look} size={34} />
               <div>{a.name} <span className={'dot ' + worst(a)} /><small>{a.specialty ? `${a.specialty} · ` : ''}{a.assignments.length} project{a.assignments.length === 1 ? '' : 's'} · {CLI[a.provider]}</small></div>
             </div>
           ))}
@@ -98,17 +127,17 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
                 ? <AgentForm providers={data?.providers ?? []} agents={data?.agents ?? []} models={models} initial={agent} onCancel={() => setMode('view')} onSave={async v => { if (await act({ op: 'update', agentId: agent.id, ...v })) setMode('view'); }} />
                 : (
                   <div className="hero">
-                    <Person look={agent.look} big />
-                    <div><b>{agent.name.toUpperCase()}</b>{agent.role && <p className="role">{agent.role}{agent.reportsTo ? ` · reports to ${data?.agents.find(x => x.id === agent.reportsTo)?.name ?? '?'}` : ''}</p>}<p>{agent.persona || <i>No persona yet.</i>}</p><p>{agent.specialty && <span className="spec">{agent.specialty}</span>} <span className="cli">default: {CLI[agent.provider]}</span></p></div>
+                    <AgentAvatar name={agent.name} look={agent.look} size={56} />
+                    <div><b>{agent.name}</b>{agent.role && <p className="role">{agent.role}{agent.reportsTo ? ` · reports to ${data?.agents.find(x => x.id === agent.reportsTo)?.name ?? '?'}` : ''}</p>}<p>{agent.persona || <i>No persona yet.</i>}</p><p className="row">{agent.specialty && <span className="spec">{agent.specialty}</span>} <span className="cli">Default: {CLI[agent.provider]}</span></p></div>
                   </div>
                 )}
-              <h2>ASSIGNMENTS <button className="btn" onClick={() => setMode(mode === 'assign' ? 'view' : 'assign')}>+ Assign</button></h2>
+              <h2>Assignments <button className="btn" onClick={() => setMode(mode === 'assign' ? 'view' : 'assign')}>+ Assign</button></h2>
               {mode === 'assign' && <AssignForm agent={agent} data={data!} models={models} onCancel={() => setMode('view')} onAssign={async (buildingId, provider, task, model) => {
                 if (await act({ op: 'assign', agentId: agent.id, buildingId, provider, task, model: model || undefined })) setMode('view');
               }} />}
               {agent.assignments.length ? (
                 <table><tbody>
-                  <tr><th>PROJECT</th><th>PLATFORM · MODEL</th><th>STATUS</th><th /></tr>
+                  <tr><th>Project</th><th>Platform · Model</th><th>Status</th><th /></tr>
                   {agent.assignments.map(s => (
                     <Row key={s.id} s={s} models={models} agentModels={agent.models} agentDefault={agent.models?.[s.provider as PickProvider]} open={msgFor === s.id} onToggle={() => setMsgFor(msgFor === s.id ? null : s.id)}
                       onSend={async (text, model) => { if (s.agentId && await act({ agentId: s.agentId, text, model: model || undefined }, '/api/message')) setMsgFor(null); }}
@@ -132,7 +161,7 @@ export default function RosterBook({ focus, onClose, onGoAgent, onGoBuilding, on
           )}
         </div>
         </>)}
-        <button className="x" onClick={onClose}>Esc ✕</button>
+        </div>
       </div>
     </div>
   );
@@ -217,7 +246,7 @@ function AgentForm({ providers, agents, models, initial, onSave, onCancel }: { p
   return (
     <div className="form" onKeyDown={e => e.stopPropagation()}>
       <div className="hero">
-        <Person look={look} big />
+        <AgentAvatar name={name || 'New Agent'} look={look} size={56} />
         <div className="fields">
           <label>Name<input autoFocus value={name} maxLength={24} onChange={e => setName(e.target.value)} placeholder="e.g. Quinn" /></label>
           <label>Specialty<input value={specialty} maxLength={24} onChange={e => setSpecialty(e.target.value)} placeholder="e.g. Frontend, Marketing, Research" /></label>

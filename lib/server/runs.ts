@@ -90,11 +90,18 @@ function parseOutput(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'resu
 function parseOutputRaw(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'result' | 'newSessionId' | 'ranModel'> {
   if (r.agent === 'codex') return parseCodexOutput(raw, last, r.newSessionId);
   if (r.agent === 'claude') {
-    try {
-      const j = JSON.parse(raw.trim().split('\n').filter(Boolean).pop() || '{}');
+    // Claude Code SessionEnd hooks may log lines after the JSON result line, so scan backwards for the JSON line
+    const lines = raw.trim().split('\n').filter(Boolean);
+    let j: { is_error?: boolean; result?: unknown; session_id?: string; modelUsage?: Record<string, { outputTokens?: number }> } | null = null;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].trim().startsWith('{')) continue;
+      try { j = JSON.parse(lines[i]); break; } catch { /* keep scanning */ }
+    }
+    if (j) {
       // a failed run confirms nothing: Claude Code reports its helper model (Haiku) even when the requested one is refused
       return { status: j.is_error ? 'failed' : 'done', result: String(j.result ?? '').slice(0, RESULT_MAX), newSessionId: j.session_id, ranModel: j.is_error ? undefined : ranModelFrom(j.modelUsage, r.model) };
-    } catch { return { status: 'failed', result: raw.slice(-800) || 'No output.' }; }
+    }
+    return { status: 'failed', result: raw.trim().slice(-800) || 'No output.' };
   }
   if (r.agent === 'gemini') {
     const start = raw.indexOf('{');
