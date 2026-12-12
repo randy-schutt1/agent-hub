@@ -1,6 +1,9 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11 evening, v0.16.0): the dawah research team (Naqib) and the Strategist (Murshid)
+## Where things stand (2026-12-11 evening, v0.17.0): dawah research team (Naqib), Strategist (Murshid), Scriptwriter (Khatib)
+- **Khatib** `fe65dde6` (roster, Codex, Hub default model), assignment `bf032622` in Haitian Dawah.
+  - Routine `khatib-scripts` (`dawah-script`, 12 minutes): one lesson per run, in series order. Writes curriculum `drafts/<lesson>/`.
+  - Not run live yet: a watcher in this session runs him once Murshid's first series exists.
 - **Murshid** `62a2d0ab` (roster, Claude, default `claude-opus-5-5`), assignment `3aa92850` in Haitian Dawah. Reports to nobody yet (the Strategy Manager isn't built).
   - Routine `murshid-strategy` (`dawah-strategy`): reads all dossiers, the team glossary and the current series. Writes curriculum `strategy/series.json` plus versions in `strategy/series/`.
   - Not run live yet: a watcher in this session runs him after Naqib's first dossier.
