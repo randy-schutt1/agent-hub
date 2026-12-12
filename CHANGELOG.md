@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 — 2026-12-11
+- **Khatib, the Scriptwriter** (`dawah-script`, ChatGPT/Codex): drafts the next lesson of the series as an English spoken-word script, from the lesson plan, the findings it rests on and the real sermon excerpts behind them.
+  - Scripture goes in only as placeholders (`[QURAN 112:1-4]`, `[HADITH …]`, `[BIBLE …]`); a draft that quotes Qur'an or hadith wording is refused.
+  - Agent Hub notes for the Quranic Validator and the Creole Linguist: extra or missing references, avoid-words, length and a missing closing question.
+  - Drafts go to the curriculum's `drafts/` folder.
+
 ## 0.16.0 — 2026-12-11
 - **Murshid, the Dawah Strategist** (`dawah-strategy`, Claude): turns the research dossiers and the team glossary into the series of lessons. Each lesson has its theme, goal, opening bridge, path, Qur'an references (to verify), Bible bridges, friction, cautions, words to use and avoid, the question it leaves, and the findings it rests on.
   - Agent Hub keeps only lessons inside the Meccan Master Plan that rest on real findings, strips words the glossary says to avoid, and keeps every version of the series.
