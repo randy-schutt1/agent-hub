@@ -1,10 +1,14 @@
 # HANDOFF — Agent Hub
 
-## Where things stand (2026-12-11 evening, v0.17.0): dawah research team (Naqib), Strategist (Murshid), Scriptwriter (Khatib)
+## Where things stand (2026-12-11 night, v0.18.0): dawah research team (Naqib), Strategy team (Mudabbir, Murshid, Khatib)
+- **Mudabbir** `4b25c41b` (roster, Claude, default `claude-opus-5-5`; owner's pick), assignment `5b732c4b` in Haitian Dawah. Murshid and Khatib report to him. His persona run answered correctly: nothing to hand out until the first dossier.
+  - `mudabbir-plan` (mode plan): Run now to hand out the Strategy team's work.
+  - `mudabbir-review` (mode review, `maxRevisions` 1, `nextDraft` on): starts by itself when a draft lands. Writes `<draft>.review.json/.md` beside it, then hands Khatib the next lesson that needs work. So once Khatib's first run starts (the watcher below), drafting and reviews continue through the whole series without anyone: about one Codex draft and one Claude review per lesson, plus a redraft for each lesson sent back. A draft still not ready after 1 revision becomes `needs-owner`. To stop the chain: pause `mudabbir-review` or set `nextDraft: false`.
+  - Not run live yet on a real draft.
 - **Khatib** `fe65dde6` (roster, Codex, Hub default model), assignment `bf032622` in Haitian Dawah.
-  - Routine `khatib-scripts` (`dawah-script`, 12 minutes): one lesson per run, in series order. Writes curriculum `drafts/<lesson>/`.
+  - Routine `khatib-scripts` (`dawah-script`, 12 minutes): one lesson per run, the first in series order that has no draft or was sent back. Writes curriculum `drafts/<lesson>/`.
   - Not run live yet: a watcher in this session runs him once Murshid's first series exists.
-- **Murshid** `62a2d0ab` (roster, Claude, default `claude-opus-5-5`), assignment `3aa92850` in Haitian Dawah. Reports to nobody yet (the Strategy Manager isn't built).
+- **Murshid** `62a2d0ab` (roster, Claude, default `claude-opus-5-5`), assignment `3aa92850` in Haitian Dawah. Reports to Mudabbir.
   - Routine `murshid-strategy` (`dawah-strategy`): reads all dossiers, the team glossary and the current series. Writes curriculum `strategy/series.json` plus versions in `strategy/series/`.
   - Not run live yet: a watcher in this session runs him after Naqib's first dossier.
 - **Naqib** `234111d6` (roster, Antigravity, `gemini-4-neon-high` — owner's pick over Claude), assignment `16937de8` in Haitian Dawah. Rahhal, Fahim, Munsif and Lisan report to him.
