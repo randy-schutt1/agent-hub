@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 — 2026-12-11
+- **Naqib, the Research Manager** (`dawah-research-lead`), lead of the dawah research team:
+  - His **plan** run reads where research stands and hands out the next round: the Scout with this round's brief, then the analysts after it.
+  - His **dossier** starts by itself once every analyst has read a round. It assembles one dossier for the Strategy team: findings by theme with what each rests on, conflicts, gaps and the next Scout brief.
+  - Agent Hub drops findings that rest on nothing real, and keeps "strong" only for findings backed by two sources or two analysts.
+
 ## 0.14.0 — 2026-12-11
 - **Lisan, the Lexicographer** (`dawah-research`, role `lexicographer`): reads the Scout's records and transcripts, with the Vokabilè Islamik Ayisyen seed list and the team glossary so far. He proposes Glossary Entries: what each Kreyòl religious word means to this audience, and whether a dawah lesson should use it, use it with care, or avoid it (and what to use instead).
   - Code keeps evidence only when the quote really contains the word, and checks every seed match against the list.
