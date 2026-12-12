@@ -1,5 +1,6 @@
 import 'server-only';
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -12,7 +13,7 @@ const CACHE_MS = 10 * 60e3;
 
 /** Agent Hub's own default per CLI, from .env.local. Never written anywhere. */
 export function hubDefault(p: PickProvider): string | undefined {
-  const v = process.env[{ claude: 'AGENT_HUB_CLAUDE_MODEL', codex: 'AGENT_HUB_CODEX_MODEL', gemini: 'AGENT_HUB_GEMINI_MODEL' }[p]]?.trim();
+  const v = process.env[{ claude: 'AGENT_HUB_CLAUDE_MODEL', codex: 'AGENT_HUB_CODEX_MODEL', gemini: 'AGENT_HUB_GEMINI_MODEL', antigravity: 'AGENT_HUB_AGY_MODEL' }[p]]?.trim();
   return v || undefined;
 }
 
@@ -82,16 +83,49 @@ async function geminiSeen(since: number): Promise<Seen> {
   return seen;
 }
 
+/* ---------- Antigravity: models from `agy models` ---------- */
+export function parseAgyModels(text: string): ModelOption[] {
+  const out: ModelOption[] = [];
+  const seen = new Set<string>();
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || !line.includes('\t')) continue;
+    const [idRaw, ...rest] = line.split('\t');
+    const id = idRaw.trim();
+    const label = rest.join(' ').trim();
+    if (!isModelId(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, ...(label && label !== id ? { label } : {}) });
+  }
+  return out;
+}
+function agyBin(): string {
+  if (process.env.AGENT_HUB_AGY_BIN) return process.env.AGENT_HUB_AGY_BIN;
+  const local = path.join(HOME, '.local/bin/agy');
+  return existsSync(local) ? local : 'agy';
+}
+async function agyModels(): Promise<ProviderModels> {
+  try {
+    const { stdout } = await run(agyBin(), ['models'], { timeout: 15e3, maxBuffer: 2 * 1024 * 1024 });
+    const models = parseAgyModels(stdout);
+    if (!models.length) throw new Error('Antigravity listed no models.');
+    return { verified: false, source: 'models offered by Antigravity (agy models); or type an id.', models, hubDefault: hubDefault('antigravity') ?? null };
+  } catch (e) {
+    return { verified: false, source: 'Antigravity didn’t list its models — type a model id.', models: [], hubDefault: hubDefault('antigravity') ?? null, error: (e as Error).message.slice(0, 200) };
+  }
+}
+
 let cache: { at: number; report: ModelsReport } | null = null;
 /** What each picker offers. Cached for 10 minutes; `fresh` forces a re-check. */
 export async function listModels(fresh = false): Promise<ModelsReport> {
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.report;
   const since = Date.now() - 60 * 864e5; // models seen in the last 60 days
-  const [codex, cl, gm] = await Promise.all([codexModels(), claudeSeen(since), geminiSeen(since)]);
+  const [codex, cl, gm, antigravity] = await Promise.all([codexModels(), claudeSeen(since), geminiSeen(since), agyModels()]);
   const report: ModelsReport = {
     codex,
     claude: { verified: false, source: 'Claude Code can’t list the models your account allows. These ran on this Mac; or type an id (e.g. an alias like “opus”).', models: seenToOptions(cl), hubDefault: hubDefault('claude') ?? null },
     gemini: { verified: false, source: 'Gemini CLI can’t list your models. These ran on this Mac; or type an id.', models: seenToOptions(gm), hubDefault: hubDefault('gemini') ?? null },
+    antigravity,
   };
   cache = { at: Date.now(), report };
   return report;
@@ -114,9 +148,9 @@ export async function pickModel(p: PickProvider, perRun: unknown, agentDefault?:
   return r;
 }
 
-/** Model fields for a new run of any CLI. Antigravity keeps its own setting (AGENT_HUB_AGY_MODEL). */
+/** Model fields for a new run of any CLI. */
 export async function modelFields(provider: string, perRun: unknown, agentDefaults?: Partial<Record<PickProvider, string>>) {
-  if (provider !== 'claude' && provider !== 'codex' && provider !== 'gemini') return {};
+  if (provider !== 'claude' && provider !== 'codex' && provider !== 'gemini' && provider !== 'antigravity') return {};
   const r = await pickModel(provider, perRun, agentDefaults?.[provider]);
   return { model: r.model, modelSource: r.source };
 }

@@ -81,7 +81,7 @@ export const readRunsSnapshot = () => readJson(RUNS);
 /* ---------- output parsing ---------- */
 function parseOutput(r: Run, raw: string, last = ''): Pick<Run, 'status' | 'result' | 'newSessionId' | 'ranModel'> {
   const out = parseOutputRaw(r, raw, last);
-  if (out.status === 'failed' && r.model && /model/i.test(out.result || '') && !/^(Claude|Gemini|Codex) rejected model/.test(out.result || '')) {
+  if (out.status === 'failed' && r.model && /model/i.test(out.result || '') && !/^(Claude|Gemini|Codex|Antigravity) rejected model/.test(out.result || '')) {
     const cli = ({ claude: 'Claude', gemini: 'Gemini', codex: 'Codex', antigravity: 'Antigravity' } as const)[r.agent];
     out.result = `${cli} rejected model “${r.model}”: ${out.result} — pick another model for this run (nothing was switched automatically).`.slice(0, RESULT_MAX);
   }

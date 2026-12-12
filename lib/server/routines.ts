@@ -7,6 +7,8 @@ import { readRoster, setAltSession } from './roster';
 import { buildingFolder } from './buildings';
 import { modelFields } from './modelpick';
 import { agentKey, type Provider } from '../attribution';
+import { normalizeRoutineProviders } from '../balance';
+import { isModelId } from '../models';
 import { isNetworkError, isQuotaError, localDate, nextRunAt, searchWindow, showTime } from '../routine';
 import { header, readRoutines, routineDir, RoutineError, tzOf, withLedger, withRoutines, writeReport, type LedgerRun, type Routine } from './routine-store';
 import { kindOf } from './kinds';
@@ -65,9 +67,11 @@ export async function runRoutine(id: string, o: RunOptions = {}): Promise<Run> {
   const trigger = o.trigger ?? 'manual';
   let text = kind.prompt(rt, { agentName: agent.name, brief, runLabel: `${rt.name}, ${ctxId}`, trigger, window, tz, today, contextDir, files, extra: prep ? prep.extra : undefined, stage: o.stage });
   if (o.input?.trim()) text += `\n\n## Note for this run from ${o.dispatch?.byName ?? 'your lead'}\nFollow it within your standing brief's limits:\n${o.input.trim()}`;
-  // Antigravity isn't a model-picker CLI: the run's choice, else the routine's own model, else AGENT_HUB_AGY_MODEL
-  const agyModel = o.model || ('model' in rt ? rt.model : undefined);
-  const m = prov === 'antigravity' ? (agyModel ? { model: agyModel } : {}) : await modelFields(prov, o.model, agent.models);
+  // Antigravity: the run's choice, else the routine's own model, else the agent's Antigravity default, else AGENT_HUB_AGY_MODEL
+  const agyChoice = o.model || ('model' in rt ? rt.model : undefined);
+  const m = prov === 'antigravity'
+    ? await modelFields('antigravity', agyChoice, agent.models)
+    : await modelFields(prov, o.model, agent.models);
   const run = await startRun({
     kind: sessionId ? 'message' : 'summon', agent: prov, buildingId: rt.buildingId, cwd: bd.folder, text, tools: 'research',
     ...(sessionId ? { sessionId, agentId: agentKey(prov, sessionId) } : {}),
@@ -203,6 +207,25 @@ export function ensureWatcher() {
   g.__agentHubRoutineWatch = setInterval(() => { void g.__agentHubWatchTick?.(); }, 20e3);
 }
 
+/** Update a routine's CLI priority/fallback list and/or Antigravity model override without touching its ledger or lastSuccessAt. */
+export const updateRoutineConfig = (id: string, input: { providers?: unknown; model?: unknown }) => withRoutines(r => {
+  const t = r.routines.find(x => x.id === id);
+  if (!t) throw new RoutineError('No such routine.', 404);
+  if (input.providers !== undefined) {
+    const inline = !!kindOf(t).inline;
+    const norm = normalizeRoutineProviders(input.providers, inline);
+    if (!norm.ok) throw new RoutineError(norm.error, 400);
+    t.providers = norm.providers;
+  }
+  if (input.model !== undefined) {
+    const raw = input.model === null ? '' : String(input.model).trim();
+    if (!raw) delete (t as { model?: string }).model;
+    else if (isModelId(raw)) (t as { model?: string }).model = raw;
+    else throw new RoutineError(`“${raw}” isn’t a valid model id.`, 400);
+  }
+  return t;
+});
+
 /** What the Roster Book shows for an assignment's routine. */
 export async function routineSummaries() {
   const [{ routines }, runs] = await Promise.all([readRoutines(), listRuns()]);
@@ -212,8 +235,11 @@ export async function routineSummaries() {
     const mine = runs.filter(r => r.routine?.id === rt.id);
     const last = mine[mine.length - 1];
     const lastReport = [...mine].reverse().find(r => r.routine?.reportFile);
+    let inline = false;
+    try { inline = !!kindOf(rt).inline; } catch { /* unknown kind */ }
     return {
       id: rt.id, name: rt.name, kind: rt.kind, agentId: rt.agentId, assignmentId: rt.assignmentId, providers: rt.providers, paused: !!rt.paused,
+      inline, model: ('model' in rt && rt.model) ? rt.model : null,
       schedule: rt.schedule?.enabled ? `Daily ${rt.schedule.time} ${tz === 'America/New_York' ? 'ET' : tz}` : 'Not scheduled',
       nextRun: rt.schedule?.enabled && !rt.paused ? showTime(nextRunAt(rt.schedule.time, tz, new Date()), tz) : null,
       lastSuccess: rt.lastSuccessAt ? showTime(rt.lastSuccessAt, tz) : null,
