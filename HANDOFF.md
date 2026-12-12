@@ -1,5 +1,11 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-12 morning, v0.26.0): Unified Roster & Org UI, profile pictures everywhere, multi-project Org navigation
+- **Built**: Unified the `R` Roster modal (`components/RosterBook.tsx`, `components/OrgChart.tsx`, `components/TeamView.tsx`, `components/BalanceView.tsx`, `app/globals.css`) to match Org's clean light/dark professional look with a persistent **Agents · Team · Balance · Org** header bar (fixing navigation back from Org).
+  - **Profile pictures everywhere** (`components/AgentAvatar.tsx`, `lib/avatars.ts`): circular ringed headshots across all four tabs; added 20 matching 256×256 studio portraits in `public/org/` so all 24 roster agents and 20 Technology Director org people have studio headshots (with cached ringed-monogram fallback for future agents).
+  - **Multi-project Org switcher** (`lib/org-projects.ts`): switch inside **Org** between **App Development**, **Haitian Dawah** (Qayyim at root over Naqib / Mudabbir / Mushrif), **JobPilot**, **Marketing & Growth**, **All Roster**, and any active project — supporting overlapping agents cleanly.
+- **Verified**: `tsc`, `eslint`, all Vitest suites (including `tests/org-projects.test.ts`), and live browser verification across all 4 tabs and Org categories.
+
 ## Where things stand (2026-12-11 night, v0.25.0): Dawah Director (Qayyim) — 13-agent Haitian Dawah team complete
 - **Qayyim** `e2dc6b13` (roster, Claude, default `claude-opus-5-5`; owner's pick), assignment `4803856a` in Haitian Dawah. Top of the 13-agent org (`reportsTo: (none)`); **Naqib** (`234111d6`), **Mudabbir** (`4b25c41b`), and **Mushrif** (`867b356f`) now report to him (`reportsTo: e2dc6b13`).
   - Routine `qayyim-plan` (`dawah-director`, `maxTasks` 4, `maxCreoleRevisions` 2): reads Scout records, dossiers, Murshid's unread dossiers, and `validationStates()` across `strategy/series.json`; reports Meccan 4-theme coverage (`who-god-is`, `unseen`, `afterlife`, `prophets`), module readiness, human-scholar holds, and owner escalations.

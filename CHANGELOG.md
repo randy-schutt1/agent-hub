@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 — 2026-12-12
+- **Unified Roster & Org UI** (press `R`, or open Org from the Guild Hall):
+  - **Consistent professional look & dark mode**: Agents, Team, Balance, and Org now share one cohesive modal shell with Org's clean system-font light/dark design language.
+  - **Persistent navigation from Org**: Org renders inside the same modal with the fixed **Agents · Team · Balance · Org** header bar, so you can switch back to any tab from Org without closing it.
+  - **Profile pictures everywhere** (`components/AgentAvatar.tsx`, `lib/avatars.ts`): circular ringed headshots replace pixel sprites across Agents, Team, Balance, and Org, with 20 new matching studio portraits in `public/org/` covering every active roster agent (plus automatic ringed monogram fallback for new agents).
+  - **Multi-project / category Org explorer** (`lib/org-projects.ts`): navigate between **App Development** (Technology Director), **Haitian Dawah** (Qayyim → Research, Strategy, Validation & Quality), **JobPilot**, **Marketing & Growth**, **All Roster**, and any other active project org — keeping overlapping agents visible in every category they belong to.
+
 ## 0.25.0 — 2026-12-11
 - **Qayyim, the Dawah Director** (`dawah-director`, Claude), completing the 13-agent Haitian dawah curriculum team as lead of Naqib (Research Manager), Mudabbir (Strategy Manager), and Mushrif (Validation Manager):
   - Reads end-to-end Meccan 4-theme coverage (`who-god-is`, `unseen`, `afterlife`, `prophets`), research/strategy/validation status, human-scholar holds, and escalations (`summarizeCurriculum`).
