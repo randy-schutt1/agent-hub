@@ -6,13 +6,14 @@ import { isModelId, modelLabel, modelMismatch, ranModelFrom, resolveModel } from
 
 const FAKE = path.resolve(__dirname, 'fake-cli.mjs');
 const CATALOG = path.resolve(__dirname, 'fake-codex-catalog.mjs');
-const ENV = ['AGENT_HUB_HOME', 'AGENT_HUB_CLAUDE_BIN', 'AGENT_HUB_CODEX_BIN', 'AGENT_HUB_CLAUDE_MODEL', 'AGENT_HUB_CODEX_MODEL', 'AGENT_HUB_GEMINI_MODEL', 'FAKE_MODE', 'FAKE_RAN_MODEL', 'FAKE_ARGS_FILE'];
+const FAKE_AGY = path.resolve(__dirname, 'fake-agy.mjs');
+const ENV = ['AGENT_HUB_HOME', 'AGENT_HUB_CLAUDE_BIN', 'AGENT_HUB_CODEX_BIN', 'AGENT_HUB_AGY_BIN', 'AGENT_HUB_CLAUDE_MODEL', 'AGENT_HUB_CODEX_MODEL', 'AGENT_HUB_GEMINI_MODEL', 'AGENT_HUB_AGY_MODEL', 'FAKE_MODE', 'FAKE_RAN_MODEL', 'FAKE_ARGS_FILE'];
 let home: string, work: string;
 beforeEach(async () => {
   for (const k of ENV) delete process.env[k];
   home = await fsp.mkdtemp(path.join(os.tmpdir(), 'agent-hub-models-'));
   work = await fsp.mkdtemp(path.join(os.tmpdir(), 'agent-hub-models-w-'));
-  Object.assign(process.env, { AGENT_HUB_HOME: home, AGENT_HUB_CLAUDE_BIN: FAKE, AGENT_HUB_CODEX_BIN: CATALOG, FAKE_ARGS_FILE: path.join(home, 'args.json') });
+  Object.assign(process.env, { AGENT_HUB_HOME: home, AGENT_HUB_CLAUDE_BIN: FAKE, AGENT_HUB_CODEX_BIN: CATALOG, AGENT_HUB_AGY_BIN: FAKE_AGY, FAKE_ARGS_FILE: path.join(home, 'args.json') });
 });
 afterEach(async () => { for (const k of ENV) delete process.env[k]; await fsp.rm(home, { recursive: true, force: true }); await fsp.rm(work, { recursive: true, force: true }); });
 async function fresh() { vi.resetModules(); return { runs: await import('@/lib/server/runs'), pick: await import('@/lib/server/modelpick'), roster: await import('@/lib/server/roster') }; }
@@ -151,11 +152,13 @@ describe('what the pickers offer', () => {
     await expect(pick.pickModel('codex', 'gpt-anything')).resolves.toEqual({ model: 'gpt-anything', source: 'run' });
   });
 
-  it('Claude and Gemini are never marked verified; unsafe ids are refused', async () => {
+  it('Claude, Gemini and Antigravity are never marked verified; unsafe ids are refused', async () => {
     const { pick } = await fresh();
     const rep = await pick.listModels(true);
     expect(rep.claude.verified).toBe(false);
     expect(rep.gemini.verified).toBe(false);
+    expect(rep.antigravity.verified).toBe(false);
+    expect(rep.antigravity.models.map(m => m.id)).toEqual(['gemini-4-neon-high', 'gemini-4-carbon-high']);
     await expect(pick.pickModel('claude', '-p')).rejects.toThrow(/model name/);
   });
 });

@@ -157,7 +157,7 @@ describe('the Scout', () => {
     const m = await mods();
     await setup(m);
     await m.runRoutine('rahhal-scout');
-    for (let i = 0; i < 200 && !(await m.scoutBusy()); i++) { await m.finishRoutineRuns(); await new Promise(r => setTimeout(r, 30)); }
+    for (let i = 0; i < 200 && (!(await m.scoutBusy()) || (await m.listRuns()).some(r => r.routine?.id === 'rahhal-scout' && r.routine.processed !== 'done')); i++) { await m.finishRoutineRuns(); await new Promise(r => setTimeout(r, 30)); }
     await expect(m.runRoutine('rahhal-scout')).rejects.toThrow(/still working on run/);
     await settle(m);
   });

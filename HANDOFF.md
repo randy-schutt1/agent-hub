@@ -1,5 +1,12 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-11 night, v0.22.0): Provider Balance tab (Claude, Codex, Antigravity)
+- **Built**: Roster Book → **Balance** tab (`components/BalanceView.tsx`, `lib/balance.ts`) to balance roster agents, assignments and routines across Claude Code, Codex, and Antigravity (plus Gemini CLI).
+  - Top subscription cards show active routine share, fallbacks, assignments, and agent defaults; click any card or project to filter.
+  - Inline controls save immediately: agent default CLI + per-CLI model, assignment CLI (`POST /api/roster { op: 'set-provider' }`, preserving prior sessions in `alt`), routine primary CLI + fallback order + pause switch + model (`POST /api/routines { op: 'configure' }`, enforcing `inline` before allowing Antigravity), plus one-click **Sync**.
+  - `/api/models` now includes Antigravity (`agy models`), and `ModelPicker` works across all 4 CLIs.
+- **Verified**: `tsc`, `eslint`, all Vitest suites (including `tests/balance.test.ts`), and browser check on a scratch copy of `~/.agent-hub` (filtering, `no Agy` guard, inline primary/fallback/model edits updating live counts).
+
 ## Where things stand (2026-12-11 night, v0.21.0): Haitian Creole Linguist (Baligh)
 - **Baligh** `0fe1c988` (roster, Claude, default `claude-opus-5-5`), assignment `7d50ba52` in Haitian Dawah. `reportsTo` will be set once the Validation Manager is built.
   - Routine `baligh-creole` (`dawah-creole`, `maxRevisions` 2): starts by itself 2 s after `POST /api/dawah/scholar` sign-off or a `revise-creole` back-check from Mutqin. Never starts without a passing `checkScholarApproval` on `<draft>.scholar.json`; refuses to run if `quran_ht` is unreachable for lessons with Qur'an refs.

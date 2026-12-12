@@ -186,10 +186,29 @@ export const reserveAssignment = (agentId: string, buildingId: string, prov?: Pr
 export const attachRun = (agentId: string, assignmentId: string, runId: string, sessionId?: string) => withRoster(r => {
   const s = find(r, agentId).assignments.find(x => x.id === assignmentId); if (s) { s.runId = runId; if (sessionId) s.sessionId = sessionId; }
 });
-/** Remember the session a fallback CLI created for this assignment, so later runs on that CLI continue it. */
+/** Remember the session a CLI created for this assignment, so later runs on that CLI continue it. */
 export const setAltSession = (agentId: string, assignmentId: string, prov: Provider, sessionId: string) => withRoster(r => {
   const s = find(r, agentId).assignments.find(x => x.id === assignmentId);
-  if (s && s.provider !== prov && !s.alt?.[prov]) s.alt = { ...(s.alt || {}), [prov]: sessionId };
+  if (!s) return;
+  if (s.provider === prov) { if (!s.sessionId) s.sessionId = sessionId; return; }
+  if (!s.alt?.[prov]) s.alt = { ...(s.alt || {}), [prov]: sessionId };
+});
+/** Switch an assignment's primary CLI, keeping prior sessions in `alt` so switching back resumes them. */
+export const setAssignmentProvider = (agentId: string, assignmentId: string, next: unknown) => withRoster(r => {
+  if (!PROVIDERS.includes(next as Provider)) throw new RosterError(`Unknown CLI “${String(next)}”.`);
+  const prov = next as Provider;
+  const s = find(r, agentId).assignments.find(x => x.id === assignmentId && !x.endedAt);
+  if (!s) throw new RosterError('That assignment has already ended.', 404);
+  if (s.provider === prov) return s;
+  const alt: Partial<Record<Provider, string>> = { ...(s.alt || {}) };
+  if (s.sessionId) alt[s.provider] = s.sessionId;
+  const resumed = alt[prov];
+  delete alt[prov];
+  s.provider = prov;
+  if (resumed) s.sessionId = resumed; else delete s.sessionId;
+  delete s.runId;
+  if (Object.keys(alt).length) s.alt = alt; else delete s.alt;
+  return s;
 });
 export const dropAssignment = (agentId: string, assignmentId: string) => withRoster(r => {
   const a = find(r, agentId); a.assignments = a.assignments.filter(x => x.id !== assignmentId);

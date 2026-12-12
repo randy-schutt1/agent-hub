@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 const args = process.argv.slice(2);
+if (args[0] === 'models') { process.stdout.write('Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\n'); process.exit(0); }
 const prompt = args[args.indexOf('-p') + 1] ?? '';
 const stage = /stage: (\w+)/.exec(prompt)?.[1] ?? 'none';
 if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(`${process.env.FAKE_ARGS_FILE}.${stage}`, JSON.stringify(args));
