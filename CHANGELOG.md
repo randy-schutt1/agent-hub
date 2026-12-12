@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0 — 2026-12-11
+- **Mushrif, the Validation Manager** (`dawah-validation-lead`, Gemini / Antigravity `gemini-4-neon-high`), lead of Mutqin, Baligh and Adib:
+  - Reads the live validation board (`validationStates`) across the series, separating actionable queues from human-scholar holds (`awaiting-scholar`, `needs-scholar`), escalations (`validation-revise`, `needs-owner`), and published lessons (`lessons/`).
+  - Pre-dispatch gate (`filterValidationPlan`) blocks dispatching any validation routine whose input queue is empty (cannot jump the human scholar gate or skip back-check) before passing tasks to `team.ts` dispatch.
+
 ## 0.23.0 — 2026-12-11
 - **Adib, the Peer Reviewer** (`dawah-peer-review`, Claude): final Kreyòl review after Mutqin's Kreyòl back-check passes (`ready-for-peer-review`).
   - Auto-starts 2 s after a passing back-check; enforces the 6-item checklist (`natural_kreyol`, `pastoral_tone`, `audience_fit`, `glossary_ok`, `spoken_flow`, `scripture_untouched`) in code, refuses Qur'an/hadith quotes from memory, validates section names/quotes on requested changes, and escalates to `needs-owner` after `maxRevisions`.
