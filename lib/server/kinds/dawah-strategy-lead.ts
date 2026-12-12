@@ -179,6 +179,7 @@ You plan and hand out work; you do none of it yourself. Agent Hub checks every t
       handed = !plan ? '\n- The Scriptwriter’s routine is gone; nothing handed out.' : 'error' in plan ? `\n- Couldn’t hand out the next draft: ${plan.error}` : `\n- Next draft: ${plan.tasks.map(t => `${t.agentName ?? t.agent} ${t.state}${t.reason ? ` (${t.reason})` : ''}`).join(', ')}.`;
     }
     setTimeout(() => { void maybeStartReview().catch(() => {}); }, 2000).unref?.(); // another draft may be waiting
+    if (review.status === 'ready-for-validation') setTimeout(() => { void import('./dawah-validate').then(m => m.maybeStartValidation()).catch(() => {}); }, 2000).unref?.();
     return { outcome: 'success', counts: { changes: review.changes.length, revision: input.revision },
       summary: `Lesson ${st.lesson.order} “${st.lesson.title}”: ${review.status === 'ready-for-validation' ? 'ready for validation' : review.status === 'revise' ? `back for revision (${review.changes.length} change${review.changes.length === 1 ? '' : 's'})` : 'needs you'}`,
       body: `\n## Review (${c.agentName})\n\n${md}${handed}\n\nSaved: ${out} and .md\n` };

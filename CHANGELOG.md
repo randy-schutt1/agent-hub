@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 — 2026-12-11
+- **Mutqin, the Quranic Validator** (`dawah-validate`, Claude): checks every `ready-for-validation` English draft before the human scholar, and back-checks the Kreyòl transcreation after the Creole Linguist.
+  - **Approved text from code, never memory:** English Qur'an ayahs are read from `quran-creole-translation-platform/lib/reference/en-saheeh.json` (Saheeh International) and spliced into `<draft>.validated.json/.md` in code. Imam-approved Kreyòl and Uthmani Arabic are read (`GET` only) from Supabase `quran_ht`, strictly filtering to approved statuses (`ai_drafted` and `awaiting_review` are never treated as approved). Any unresolved Qur'an reference and every `[HADITH …]` placeholder stays untouched and flagged. Any Validator output quoting Qur'an or hadith wording not supplied by code is refused.
+  - **Human scholar gate:** passing English validation stops at `awaiting-scholar`. No agent writes `<draft>.scholar.json`; sign-off is recorded by the owner (directly or via localhost `POST /api/dawah/scholar` with `x-agent-hub: 1`), requiring exact draft + validation run match and every unresolved reference handled.
+  - **Kreyòl back-check:** verifies verbatim match against imam-approved Kreyòl (or scholar `creole_overrides`), rejects unapproved Kreyòl Qur'an paraphrases (`revise-creole`), and holds unapproved ayahs with intact placeholders at `needs-scholar`.
+
 ## 0.18.0 — 2026-12-11
 - **Mudabbir, the Strategy Manager** (`dawah-strategy-lead`, Claude), lead of Murshid and Khatib:
   - **plan**: sees which dossiers the Strategist hasn't read and where each lesson stands (not drafted, awaiting review, revise, ready for validation, needs you), and hands out the Strategy team's work.

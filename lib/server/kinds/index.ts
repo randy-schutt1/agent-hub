@@ -13,6 +13,7 @@ import { leadKind } from './dawah-lead';
 import { strategyKind } from './dawah-strategy';
 import { scriptKind } from './dawah-script';
 import { strategyLeadKind } from './dawah-strategy-lead';
+import { validateKind } from './dawah-validate';
 
 // Every routine kind Agent Hub can run. A routine's `kind` picks its handler here.
 const KIND: Record<RoutineKindName, Kind<never>> = {
@@ -28,6 +29,7 @@ const KIND: Record<RoutineKindName, Kind<never>> = {
   'dawah-strategy': strategyKind as Kind<never>,
   'dawah-script': scriptKind as Kind<never>,
   'dawah-strategy-lead': strategyLeadKind as Kind<never>,
+  'dawah-validate': validateKind as Kind<never>,
 };
 
 export function kindOf<R extends Routine>(rt: R): Kind<R> {
