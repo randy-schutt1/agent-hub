@@ -225,13 +225,14 @@ async function command(run: Run): Promise<{ cmd: string; args: string[]; env: No
         ...(research ? ['--approval-mode', 'default', '--allowed-tools', 'google_web_search,web_fetch,read_file,read_many_files,glob,search_file_content', ...(ctx ? ['--include-directories', ctx] : [])] : gmode ? ['--approval-mode', gmode] : [])] };
   }
   if (run.agent === 'antigravity') {
-    // research: plan mode in the sandbox — web search only, no shell, no file edits (checked live 2026-12-11).
-    // It can't read files either, so a research run's prompt carries all its inputs.
-    const amode = research ? 'plan' : process.env.AGENT_HUB_AGY_MODE; // optional otherwise
+    // Every Antigravity run Agent Hub starts (routines, messages, summons, assignments) is locked to plan mode
+    // in the sandbox: web search only, no shell, no file edits (checked live 2026-12-11). Its default mode runs
+    // shell commands without asking, and a headless run has no one to ask. Plan mode can't read files either,
+    // so a routine's prompt carries all its inputs, and a message can't ask it to read the project.
     const amodel = run.model || process.env.AGENT_HUB_AGY_MODEL;
     if (amodel) run.model = amodel;
     return { cmd: agyBin(), env: process.env,
-      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--conversation', run.sessionId] : []), ...(amode ? ['--mode', amode] : []), ...(research ? ['--sandbox'] : []), ...(amodel ? ['--model', amodel] : [])] };
+      args: ['-p', run.text, '--output-format', 'json', ...(run.sessionId ? ['--conversation', run.sessionId] : []), '--mode', 'plan', '--sandbox', ...(amodel ? ['--model', amodel] : [])] };
   }
   // Codex: Agent Hub's own model and sandbox (.env.local) go on the command line, so ~/.codex/config.toml is never edited.
   const last = path.join(OUT, run.id + '.last');

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.1 — 2026-12-11
+- **Antigravity is locked to search-only**: every Antigravity run Agent Hub starts now runs in plan mode in its sandbox (web search only, no shell, no file edits), whatever starts it: a chat message, a summon, an assignment or a routine. Before, messages and summons ran in Antigravity's default mode, which runs shell commands without asking. `AGENT_HUB_AGY_MODE` is gone. Antigravity agents can't read project files when messaged.
+
 ## 0.15.0 — 2026-12-11
 - **Naqib, the Research Manager** (`dawah-research-lead`), lead of the dawah research team:
   - His **plan** run reads where research stands and hands out the next round: the Scout with this round's brief, then the analysts after it.
