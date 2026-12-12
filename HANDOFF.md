@@ -1,5 +1,10 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-11 night, v0.24.0): Validation Manager (Mushrif)
+- **Mushrif** `867b356f` (roster, Antigravity `gemini-4-neon-high`; owner's pick), assignment `fda3425c` in Haitian Dawah. Persona run `9a1dab3c` (`gemini-4-neon-high`) answered in character and edited no files. **Mutqin** (`d7d49c2f`), **Baligh** (`0fe1c988`), and **Adib** (`e1bf3397`) now report to him (`reportsTo: 867b356f`). Mushrif's `reportsTo` will be set once the Director (Agent #13) is built.
+  - Routine `mushrif-plan` (`dawah-validation-lead`, `maxTasks` 6, `maxCreoleRevisions` 2): reads the live validation board via `validationStates()`, separates actionable queues from human-scholar holds (`awaiting-scholar`, `needs-scholar`) and escalations, and blocks dispatching any validation routine whose input queue is empty (`filterValidationPlan`, enforced in code before `team.ts` `dispatch` so no plan can bypass the human scholar gate).
+  - **Not verified live yet:** `mushrif-plan` on real drafts (no drafts yet; covered by `tests/dawah-validation-lead.test.ts`).
+
 ## Where things stand (2026-12-11 night, v0.23.0): Peer Reviewer (Adib)
 - **Adib** `e1bf3397` (roster, Claude, default `claude-opus-5-5`), assignment `006cabd7` in Haitian Dawah. `reportsTo` will be set once the Validation Manager is built.
   - Routine `adib-peer-review` (`dawah-peer-review`, `maxRevisions` 2): starts by itself 2 s after Mutqin's Kreyòl back-check passes (`ready-for-peer-review`). Enforces the 6-item checklist (`natural_kreyol`, `pastoral_tone`, `audience_fit`, `glossary_ok`, `spoken_flow`, `scripture_untouched`), refuses Qur'an/hadith quotes from memory, validates change section names/quotes, writes `<draft>.peer.json/.md`, and publishes approved lessons into `lessons/<id>-<slug>.md/.json` with full provenance. On `revise-creole`, loops back to Baligh and then Mutqin's back-check (escalates to `needs-owner` at `maxRevisions`).
