@@ -1,5 +1,10 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-11 night, v0.23.0): Peer Reviewer (Adib)
+- **Adib** `e1bf3397` (roster, Claude, default `claude-opus-5-5`), assignment `006cabd7` in Haitian Dawah. `reportsTo` will be set once the Validation Manager is built.
+  - Routine `adib-peer-review` (`dawah-peer-review`, `maxRevisions` 2): starts by itself 2 s after Mutqin's Kreyòl back-check passes (`ready-for-peer-review`). Enforces the 6-item checklist (`natural_kreyol`, `pastoral_tone`, `audience_fit`, `glossary_ok`, `spoken_flow`, `scripture_untouched`), refuses Qur'an/hadith quotes from memory, validates change section names/quotes, writes `<draft>.peer.json/.md`, and publishes approved lessons into `lessons/<id>-<slug>.md/.json` with full provenance. On `revise-creole`, loops back to Baligh and then Mutqin's back-check (escalates to `needs-owner` at `maxRevisions`).
+  - **Not verified live yet:** persona run `9673761f` failed with Claude's 5-hour usage limit (`resets 11pm (America/New_York)`), so Adib's chat session isn't bound yet (Retry `9673761f` after 11 PM ET; his routine uses `freshSession: true`). `adib-peer-review` has not run live on a real back-checked lesson yet (covered by `tests/dawah-peer.test.ts`).
+
 ## Where things stand (2026-12-11 night, v0.22.0): Provider Balance tab (Claude, Codex, Antigravity)
 - **Built**: Roster Book → **Balance** tab (`components/BalanceView.tsx`, `lib/balance.ts`) to balance roster agents, assignments and routines across Claude Code, Codex, and Antigravity (plus Gemini CLI).
   - Top subscription cards show active routine share, fallbacks, assignments, and agent defaults; click any card or project to filter.
