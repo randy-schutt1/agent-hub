@@ -2,6 +2,7 @@
 import { TOWNS as TOWN_DEFS, EDGES, GUILD_HALL, buildingId, slug } from '@/lib/towns';
 import { activeMessageFor, pendingSummons, runTarget } from '@/lib/attribution';
 import { LOOKS } from '@/lib/looks';
+import { personByKey, shortModel, span } from '@/lib/org';
 import { isModelId, isPickProvider, modelLabel, resolveModel, SOURCE_LABEL } from '@/lib/models';
 
 export function startGame(opts) {
@@ -153,7 +154,7 @@ function applyAgents(list,runs,roster,deployable){
   if(scene!=='world'&&cur){IG=interior(cur)}
   refreshHud();
 }
-async function sync(){try{const d=await api.getAgents();TEAM=new Map((d.team||[]).map(m=>[m.id,m]));applyAgents(d.agents||[],d.runs||[],d.roster||[],d.deployable)}catch(e){/* server busy: try next tick */}}
+async function sync(){try{const d=await api.getAgents();TEAM=new Map((d.team||[]).map(m=>[m.id,m]));applyAgents(d.agents||[],d.runs||[],d.roster||[],d.deployable);applyVisitors(d.org||[])}catch(e){/* server busy: try next tick */}}
 const needy=()=>AG.filter(a=>a.state==='waiting'||a.state==='error');
 const locById=id=>ALL_LOCS.find(l=>l.id===id);
 const townOf=a=>MAPS[locById(a.loc).town];
@@ -167,7 +168,7 @@ function interior(l){
   const g=newGrid(IW,IH,'.');
   for(let y=0;y<IH;y++)for(let x=0;x<IW;x++)if(y<=1||x===0||x===IW-1||y===IH-1)g[y][x]='W';
   g[IH-1][6]='E';
-  if(l.id===GUILD_HALL){g[3][5]='G';g[3][6]='G';g[3][7]='G';g[2][1]='P';g[8][1]='P';g[8][11]='P';return g} // the Guildmaster's desk
+  if(l.id===GUILD_HALL){g[3][5]='G';g[3][6]='G';g[3][7]='G';g[2][1]='P';g[8][1]='P';g[8][11]='P';g[2][3]='Z';return g} // Z: the org chart board // the Guildmaster's desk
   SLOTS.forEach(([x,y],i)=>{if(AG.some(a=>a.loc===l.id&&a.slot===i)){g[y][x]='K';g[y][x+1]='K'}});g[2][11]='C';g[2][1]='P';g[8][1]='P';g[8][11]='P';
   return g;
 }
@@ -184,7 +185,7 @@ function solidAt(x,y){
   const g=grid();if(y<0||x<0||y>=g.length||x>=g[0].length)return true;
   const t=g[y][x];
   if(scene==='world'){if('T~BSMDNU'.includes(t))return true;if(MAP.id===cat.map&&cat.x===x&&cat.y===y)return true}
-  else{if('WKPCOQG'.includes(t))return true;if(AG.some(a=>a.loc===cur.id&&a.x===x&&a.y===y))return true;if(cur.id===GUILD_HALL&&x===GM.x&&y===GM.y)return true}
+  else{if('WKPCOQGZ'.includes(t))return true;if(AG.some(a=>a.loc===cur.id&&a.x===x&&a.y===y))return true;if(cur.id===GUILD_HALL&&x===GM.x&&y===GM.y)return true}
   return false;
 }
 function bikeUi(){if(bikeBtn){bikeBtn.classList.toggle('alert',P.bike)}}
@@ -338,6 +339,7 @@ function drawInteriorObj(x,y,px,py,t,l){
   if(l.id===GUILD_HALL&&x===4&&y===5){box(px,py,80,48,'#8a3a4a');R(px+4,py+4,72,40,'#a8485a');R(px+8,py+8,64,32,'#8a3a4a');R(px+36,py+20,8,8,'#ffd23f')} // rug
   if(l.id===GUILD_HALL&&x===10&&y===2){box(px+2,py-14,12,16,'#5a3a24');R(px+3,py-13,10,14,'#7a5236');R(px+11,py-6,1,1,'#ffd23f')} // back door the agents come out of
   if(t==='G'&&IG[y][x-1]!=='G'){box(px,py+1,48,13,'#8a5a30');R(px,py+1,48,4,'#a8743e');R(px+6,py+3,10,6,'#f4f4ee');R(px+8,py+4,6,1,'#888');R(px+34,py+2,6,4,'#ffd23f');R(px+36,py,2,2,'#ffd23f')}
+  if(t==='Z'){box(px-4,py-14,24,20,'#3b2a1a');R(px-2,py-12,20,16,'#d8b878');R(px+5,py-10,6,3,'#fff');R(px+7,py-7,1,2,'#3b2a1a');R(px-1,py-5,18,1,'#3b2a1a');[0,5,10,15].forEach(i=>{R(px-1+i,py-5,1,2,'#3b2a1a');R(px-2+i,py-3,4,3,'#fff')});R(px+1,py+6,2,8,'#3b2a1a');R(px+13,py+6,2,8,'#3b2a1a');label(px+8,py+15,'ORG CHART','#3b2a1a','#ffd23f')}
   if(t==='E'){box(px+1,py+2,14,12,'#c84040');R(px+2,py+4,12,1,'#e86060');R(px+2,py+9,12,1,'#e86060')}
   if(t==='K'&&IG[y][x-1]!=='K'){
     const o=AG.find(a=>a.loc===l.id&&a.sx===x&&a.sy===y-1);
@@ -422,6 +424,7 @@ function updatePlayer(){
 }
 function updateAgents(){
   if(scene===GUILD_HALL)updateGuild();
+  if(scene!=='world')updateVisitors();
   if(scene==='world'){if(MAP.id===cat.map){if(!cat.moving&&--cat.wt<0){cat.wt=60+Math.random()*200;tryMove(cat,pick(['up','down','left','right']))}stepActor(cat,1/14)}return}
   AG.filter(a=>a.loc===cur.id).forEach(a=>{
     const atSeat=a.x===a.sx&&a.y===a.sy;
@@ -473,6 +476,7 @@ function interact(){
   if(!a&&t==='K')a=AG.find(a=>a.loc===cur.id&&a.y===fy-1&&(a.x===fx||a.x===fx-1)&&a.x===a.sx&&a.y===a.sy);
   if(a){a.dir=({up:'down',down:'up',left:'right',right:'left'})[P.dir];return talkTo(a)}
   if(cur.id===GUILD_HALL&&(t==='G'||(fx===GM.x&&fy===GM.y)))return guildMenu();
+  if(t==='Z')return opts.onOrg&&opts.onOrg();
   if(t==='C')return summon();
   if(t==='P')return say('','A very well-watered plant.');
 }
@@ -602,6 +606,7 @@ function showHover(a){
 on(cv,'mousemove',e=>{
   if(scene==='world'||dlgOn||mapOn||opts.isBlocked()){hideHover();return}
   const {cx,cy,sc}=VIEW,wx=e.clientX/sc+cx,wy=e.clientY/sc+cy;
+  const v=visitorsHere().find(v=>wx>=v.px-2&&wx<=v.px+18&&wy>=v.py-22&&wy<=v.py+16);if(v)return showVisitor(v);
   const a=AG.find(a=>a.loc===cur.id&&wx>=a.px-2&&wx<=a.px+18&&wy>=a.py-22&&wy<=a.py+16);
   if(a)showHover(a);else hideHover();
 });
@@ -645,6 +650,10 @@ function render(){
       else if(a.state==='idle'&&T%300<90)emote(a.px,a.py-13,'♪','#fff','#2f6fb0');
       else if(a.state==='working'&&seated&&T%420<70)emote(a.px,a.py-13,'…','#fff','#222');
     }}));
+    visitorsHere().forEach(v=>ents.push({y:v.py,d:()=>{
+      drawChar(v.px,v.py,v,v.dir,0);label(v.px+8,v.py-17,v.name.toUpperCase(),'#2f6fde','#fff');
+      if(v.more)emote(v.px,v.py-13,'+'+v.more,'#fff','#2f6fde');
+    }}));
   }
   ents.push({y:P.py+1,d:()=>{if(P.bike)drawBike(P);else drawChar(P.px,P.py,P,P.dir,0)}});
   ents.sort((a,b)=>a.y-b.y).forEach(e=>e.d());
@@ -684,6 +693,51 @@ function drawMap(){
 
 
 
+/* ================= desk visitors: Technology Director roles working for a session ================= */
+// A dispatched role (claude-skills org: Kashif, Mizan…) stands beside the desk of the session that sent it,
+// up to two (more show as +N on the second); it walks in when dispatched and out when it returns.
+const VIS=new Map(); // work id → visitor
+const DOOR={x:6,y:9};
+function visitorSpot(a,i){const [dx,dy]=SLOTS[a.slot];return i===0?{x:dx+2,y:dy-1}:{x:dx+2,y:dy}}
+function applyVisitors(work){
+  const seen=new Set();const bySess=new Map();
+  work.forEach(w=>{if(!personByKey(w.person)?.agentTypes.length)return;(bySess.get(w.agentId)||bySess.set(w.agentId,[]).get(w.agentId)).push(w)});
+  for(const [aid,ws] of bySess){
+    const a=AG.find(x=>x.id===aid);if(!a||a.slot==null)continue;
+    ws.sort((p,q)=>p.startedAt.localeCompare(q.startedAt)).slice(0,2).forEach((w,i)=>{
+      seen.add(w.id);const sp=visitorSpot(a,i);let v=VIS.get(w.id);
+      if(!v){const p=personByKey(w.person),L=LOOKS[strHash(w.person)%LOOKS.length];const here=scene===a.loc;
+        v={id:w.id,name:p.name,title:p.title,writes:p.writes,dir:'down',step:0,prog:0,moving:false,skin:L[0],hair:L[1],shirt:L[2],pants:L[3],
+          px:(here?DOOR.x:sp.x)*TS,py:(here?DOOR.y:sp.y)*TS,path:[]};VIS.set(w.id,v);
+        if(here)v.path=[{x:DOOR.x,y:8},{x:sp.x,y:8},sp]}
+      else if(v.leaving){v.leaving=false;v.path=[{x:v.px/TS|0,y:8},{x:sp.x,y:8},sp]}
+      else if(v.sx!==sp.x||v.sy!==sp.y){if(scene===a.loc)v.path=[{x:v.px/TS|0,y:8},{x:sp.x,y:8},sp];else{v.px=sp.x*TS;v.py=sp.y*TS}}
+      Object.assign(v,{loc:a.loc,agentId:aid,w,sx:sp.x,sy:sp.y,more:i===1&&ws.length>2?ws.length-2:0});
+    });
+  }
+  for(const [id,v] of VIS)if(!seen.has(id)&&!v.leaving){
+    if(scene===v.loc){v.leaving=true;v.more=0;v.path=[{x:v.sx,y:8},{x:DOOR.x,y:8},DOOR]}else VIS.delete(id)}
+}
+const visitorsHere=()=>scene==='world'?[]:[...VIS.values()].filter(v=>v.loc===cur.id);
+function updateVisitors(){
+  for(const v of visitorsHere()){
+    const t=v.path[0];if(!t){v.moving=false;if(v.leaving)VIS.delete(v.id);else v.dir='left';continue}
+    const tx=t.x*TS,ty=t.y*TS,dx=tx-v.px,dy=ty-v.py,sp=1.5;
+    if(dy){v.py+=Math.sign(dy)*Math.min(sp,Math.abs(dy));v.dir=dy>0?'down':'up'}else if(dx){v.px+=Math.sign(dx)*Math.min(sp,Math.abs(dx));v.dir=dx>0?'right':'left'}
+    else v.path.shift();
+    v.moving=true;v.step=Math.floor(T/8);v.prog=(T%8)/8;
+  }
+}
+function showVisitor(v){
+  if(!hov)return;const w=v.w;
+  if(hovId!==v.id){hovId=v.id;
+    hov.innerHTML=`<b>${esc(v.name)}</b> <span class="dot working"></span><div class="role">${esc(v.title)}</div>`+
+      `<div class="row"><span>Task</span><span>${esc(String(w.task||'').slice(0,70))}</span></div><div class="row"><span>Since</span><span>${esc(span((Date.now()-Date.parse(w.startedAt))/1000))}</span></div>`+
+      `<div class="row"><span>Desk</span><span>${esc(AG.find(x=>x.id===v.agentId)?.name||'')}</span></div><div class="row"><span>Project</span><span>${esc(w.project)}</span></div>${w.model?`<div class="row"><span>Model</span><span>${esc(shortModel(w.model))}</span></div>`:''}<div class="row"><span>Writes</span><span>${esc(v.writes)}</span></div>`}
+  const {cx,cy,sc}=VIEW,x=(v.px+8-cx)*sc,y=(v.py-18-cy)*sc;
+  hov.style.left=Math.max(8,Math.min(x-130,innerWidth-276))+'px';hov.style.top=Math.max(8,y-hov.offsetHeight-6)+'px';hov.classList.add('on');
+}
+
 /* ================= guild hall: the Guildmaster deploys roster agents ================= */
 const GM={name:'Guildmaster',x:6,y:2,px:6*TS,py:2*TS,dir:'down',moving:false,step:0,prog:0,skin:'#d9a066',hair:'#5a3a8a',shirt:'#7a3a2a',pants:'#3a3320'};
 const CLI={claude:'Claude Code',codex:'Codex',gemini:'Gemini',antigravity:'Antigravity'};
@@ -714,6 +768,7 @@ function guildMenu(){
   say('Guildmaster',n?`Welcome back. ${n} agent${n>1?'s':''} on the roster. Who should we send out?`:'Welcome! Your roster is empty — recruit your first agent.',[
     {label:'Deploy an agent',fn:deployStart},
     {label:'Recruit a new agent',fn:()=>{closeDlg();opts.onRoster('new')}},
+    {label:'Org chart',fn:()=>{closeDlg();opts.onOrg&&opts.onOrg()}},
     {label:'Who’s where?',fn:()=>say('Guildmaster',n?RLIST.map(r=>`${r.name}${r.specialty?` (${r.specialty})`:''}: ${r.on.length?r.on.map(placeName).join(', '):'free'}`).join(' · '):'Nobody yet.',[{label:'Back',fn:guildMenu}])},
     {label:'Bye',fn:()=>{clearLine();closeDlg()}}]);
 }
