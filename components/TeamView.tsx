@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { Person } from './Person';
+import AgentAvatar from './AgentAvatar';
 import { loadTeam, post, type Member, type TeamData } from './team-types';
 
 // Roster Book → Team: the org chart of everyone who leads or reports to someone, and the selected
@@ -26,7 +26,7 @@ export default function TeamView({ focus, onGoAgent, onError }: { focus?: string
 
   const node = (m: Member) => (
     <div key={m.id} className={'node' + (m.id === cur.id ? ' sel' : '')} onClick={() => setSel(m.id)} title={m.role}>
-      <span className={'dot ' + dotOf(m)} /><Person look={m.look} /><b>{m.name}</b><span className="r">{m.role.split(':')[0]}</span>
+      <span className={'dot ' + dotOf(m)} /><AgentAvatar name={m.name} look={m.look} size={40} /><b>{m.name}</b><span className="r">{m.role.split(':')[0]}</span>
     </div>
   );
   const branch = (m: Member): React.ReactNode => kids(m.id).length
@@ -42,7 +42,7 @@ export default function TeamView({ focus, onGoAgent, onError }: { focus?: string
         <div className="org">{roots.map(r => <div key={r.id} className="rootcol">{node(r)}<div className="lvl">{kids(r.id).map(branch)}</div></div>)}</div>
       </div>
       <div className="detail">
-        <div className="hero"><Person look={cur.look} big /><div><b>{cur.name.toUpperCase()}</b><p className="role">{cur.role || <i>No role yet.</i>}</p><p className="sk">REPORTS TO {(cur.reportsTo ?? 'you').toUpperCase()}{cur.reports.length ? ` · TEAM: ${cur.reports.join(', ')}` : ''}</p></div></div>
+        <div className="hero"><AgentAvatar name={cur.name} look={cur.look} size={56} /><div><b>{cur.name}</b><p className="role">{cur.role || <i>No role yet.</i>}</p><p className="sk">Reports to {cur.reportsTo ?? 'you'}{cur.reports.length ? ` · Team: ${cur.reports.join(', ')}` : ''}</p></div></div>
         {cur.routines.length ? (
           <table><tbody>
             <tr><th>ROUTINE</th><th>WHEN</th><th>LAST</th><th>ON</th></tr>
