@@ -88,8 +88,8 @@ const answer = (report: string, j: unknown) => `${report}\n\n\`\`\`json\n${JSON.
 const reviewsOf = async () => {
   const out: Record<string, unknown>[] = [];
   for (const d of await fsp.readdir(path.join(root(), 'drafts')).catch(() => [] as string[]))
-    for (const f of (await fsp.readdir(path.join(root(), 'drafts', d))).filter(x => x.endsWith('.review.json')).sort()) out.push(JSON.parse(await fsp.readFile(path.join(root(), 'drafts', d, f), 'utf8')));
-  return out;
+    for (const f of (await fsp.readdir(path.join(root(), 'drafts', d))).filter(x => x.endsWith('.review.json'))) out.push({ dir: d, ...JSON.parse(await fsp.readFile(path.join(root(), 'drafts', d, f), 'utf8')) });
+  return out.sort((a, b) => String(a.dir).localeCompare(String(b.dir)) || Number(a.revision) - Number(b.revision)); // files are named by run id, not in order
 };
 
 beforeEach(async () => {
