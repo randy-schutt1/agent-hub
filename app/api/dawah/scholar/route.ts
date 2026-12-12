@@ -87,6 +87,7 @@ export async function POST(req: Request) {
 
     const out = scholarFile(full);
     await fsp.writeFile(out, JSON.stringify(check.approval, null, 2) + '\n');
+    setTimeout(() => { void import('@/lib/server/kinds/dawah-creole').then(m => m.maybeStartCreole()).catch(() => {}); }, 2000).unref?.();
     return Response.json({ ok: true, file: out, approval: check.approval });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
