@@ -1,5 +1,16 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-17, v0.28.1): first full dawah run, channel registry fixed
+- **First end-to-end research round (2026-12-13):** Scout job `a79e0960` → `research/inbox/2026-12-13-scout-0498151e.json` (17 sources, 21 excerpts) → Fahim 26 insights, Munsif 28, Lisan 37 glossary terms → Naqib's dossier (17 findings) → Murshid's series of 9 lessons → Khatib drafted L1–L6, Mudabbir reviewed, Mutqin validated: **L1–L6 wait at `awaiting-scholar`**; L7–L9 not drafted yet. Outputs are uncommitted in the curriculum repo (pipeline data).
+- **Transcriber 0.26.1/0.27.1 verified live:** all 8 queued sermons finished; `youtube:pQkEIXzEVjU` (69 min) failed after 3 tries with 34 min saved.
+- **Channel registry (PR #38, v0.28.1):** limits (per-run cap, length) count as `waiting`, never against a channel; new channels need 2 empty checks to skip. `reference/channels.json` repaired and merged (curriculum `38ec03c`): 155 channels (5 priority, 150 active) incl. 134 from an Antigravity app search (`reference/channel-candidates.json`, every URL and channel id checked with yt-dlp; 3 dropped) and its 110 searches in `queriesTried`.
+- **Known gap:** in `searchMode: 'periodic'`, `fetchCandidates` drops every known non-priority channel with nothing waiting, including the 134 never-mined ones. The Scout runs in `deep` (default), where this doesn't apply.
+- **Google Drive** (`Haitian Dawah Curriculum`, brightwaveai@gmail.com): today's outputs uploaded by hand on 2026-12-13 (research/inbox, research/dossiers, glossary, series, drafts/L1–L6 `.md`); registry as `reference/channels-2026-12-17.*` (the Drive connector can't overwrite files it didn't create). Nothing syncs automatically.
+
+### External blockers
+- **Scholar sign-off for L1–L6:** write `<draft>.scholar.json` or `POST /api/dawah/scholar` (see AGENTS.md); Baligh's Kreyòl starts by itself after.
+- **Antigravity CLI sign-in:** the 2026-12-13 15:36 excerpt run failed with "authentication failed or timed out" (agy printed a Google sign-in link). The next run worked; if it recurs, run `agy` once in a terminal and sign in.
+
 ## Where things stand (2026-12-12, v0.27.0): Scout YouTube-first channel registry + deep / periodic discovery
 - **Built (`v0.27.0`, PR #35):** `dawah-scout` now maintains `reference/channels.json` + `.md` in the curriculum folder (`mergeChannels` / `formatChannelsMd` in `lib/scout.ts`, `fetchCandidates` in `lib/server/scout.ts`). Tracks `priority`, `active`, `exhausted`, and `skip` channels plus `queriesTried`; channels yielding 0 usable recordings move to `skip` after 2 empty checks and are never re-added. `searchMode: 'deep'` (default) sweeps YouTube broadly; `'periodic'` skips already-discovered non-priority accounts in code and rotates fresh Kreyòl/French/diaspora queries.
 - **Seeded:** `~/projects/writing/haitian-dawah-curriculum/reference/channels.json` + `.md` (`5d2e69b`) with 21 channels (5 priority, 8 active, 8 skip from batch `a79e0960`). `reference/` in Google Drive (`1r-e-UBMKS4mzmbMQnHzWhAzSoQj95bp1`) has the other 5 standard reference files; `channels.md`/`.json` hit the Drive plugin's per-minute project quota during upload (upload with `gdrive mutate upload` once quota resets).
