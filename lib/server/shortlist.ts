@@ -12,6 +12,8 @@ export type ShortItem = {
   applicationId: string; companyId: string | null; company: string; title: string; url: string | null;
   rank: number; reason: string; resumeAngle?: string;
   pickedBy: string; pickedRunId: string; pickedAt: string;
+  /** the cover letter Kitab wrote ahead of time (JobPilot Autopilot attaches it instead of writing its own) */
+  letter?: { path: string; words: number; at: string; runId: string };
   state: ShortState; note?: string; updatedAt: string; runId?: string;
 };
 type Shortlist = { version: 1; items: ShortItem[] };
