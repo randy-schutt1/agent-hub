@@ -3,6 +3,7 @@ import type { Routine, RoutineKindName } from '../routine-store';
 import type { Kind } from './types';
 import { leadsKind } from './jobpilot-leads';
 import { curateKind } from './jobpilot-curate';
+import { lettersKind } from './cover-letters';
 import { applyKind } from './jobpilot-apply';
 import { outreachKind } from './outreach-drafts';
 import { followupKind } from './application-followup';
@@ -23,6 +24,7 @@ import { directorKind } from './dawah-director';
 const KIND: Record<RoutineKindName, Kind<never>> = {
   'jobpilot-leads': leadsKind as Kind<never>,
   'jobpilot-curate': curateKind as Kind<never>,
+  'cover-letters': lettersKind as Kind<never>,
   'jobpilot-apply': applyKind as Kind<never>,
   'outreach-drafts': outreachKind as Kind<never>,
   'application-followup': followupKind as Kind<never>,

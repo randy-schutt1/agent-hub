@@ -112,6 +112,8 @@ async function team(m: M, o: { submit?: boolean } = {}) {
   await m.upsertRoutine({ ...base(basira, 'basira-curate', 'Shortlist'), kind: 'jobpilot-curate', maxPicks: 5 });
   await m.upsertRoutine({ ...base(zayd, 'zayd-apply', 'Apply'), kind: 'jobpilot-apply', maxApply: 5, dailySubmitCap: 5, submit: o.submit ?? true });
   await m.upsertRoutine({ ...base(fahd, 'fahd-outreach', 'Outreach drafts'), kind: 'outreach-drafts', maxDrafts: 5, lookbackDays: 7 });
+  const kitab = await mk('Kitab', 'Cover-letter writer', fahd.a.id);
+  await m.upsertRoutine({ ...base(kitab, 'kitab-letters', 'Cover letters'), kind: 'cover-letters', maxLetters: 5 });
   const nasih = await mk('Nasih', 'Follow-up agent', rashid.a.id);
   await m.upsertRoutine({ ...base(nasih, 'nasih-followup', 'Follow-ups'), kind: 'application-followup', firstFollowUpDays: 7, maxDrafts: 5, maxChecks: 10 });
   return { rashid, fahd, nura, basira, zayd, nasih };
@@ -135,6 +137,7 @@ beforeEach(async () => {
   Object.assign(process.env, {
     AGENT_HUB_HOME: home, AGENT_HUB_CLAUDE_BIN: path.resolve(__dirname, 'fake-cli.mjs'), FAKE_ANSWER_DIR: answers,
     AGENT_HUB_JOBPILOT_SUPABASE_URL: `http://127.0.0.1:${(pg.address() as AddressInfo).port}`, AGENT_HUB_JOBPILOT_SUPABASE_KEY: 'test-key',
+    AGENT_HUB_LETTERS_DIR: path.join(home, 'letters'), AGENT_HUB_PREPARED_LETTERS_DIR: path.join(home, 'prepared'),
     AGENT_HUB_JOBPILOT_LOCAL: `http://127.0.0.1:${(ap.address() as AddressInfo).port}`,
   });
   for (const k of ['FAKE_MODE', 'FAKE_ANSWER_FILE', 'AGENT_HUB_CLAUDE_MODEL', 'AGENT_HUB_NETWORK_RETRY_MS']) delete process.env[k];
@@ -255,6 +258,31 @@ describe('career team', () => {
     const items = (await m.readApplied()).items;
     expect(items.find(i => i.applicationId === 'app-dms')!.followUp).toMatchObject({ signal: 'interview', needsYou: 'Move it to Interviewing in JobPilot and reply.' });
     expect(items.find(i => i.applicationId === 'old-1')!.followUp.draftedAt).toBeTruthy();
+    expect(new Set(methods)).toEqual(new Set(['GET', 'POST']));
+  });
+
+  it('Kitab writes a checked letter for each shortlisted job and saves it where Autopilot looks; a bad letter is refused', async () => {
+    const m = await mods();
+    await team(m);
+    db.applications.push({ id: 'app-ok', user_id: USER, company_id: 'c-acme', job_title: 'AI Enablement Lead', job_url: 'https://acme.com/ok', status: 'Saved', notes: null, source: 'Nura', date_found: today(), job_description: 'Lead AI adoption.' });
+    db.applications.push({ id: 'app-bad', user_id: USER, company_id: 'c-acme', job_title: 'AI Program Manager', job_url: 'https://acme.com/bad', status: 'Saved', notes: null, source: 'Nura', date_found: today(), job_description: 'Run AI programs.' });
+    const at = new Date().toISOString();
+    await m.withShortlist(s => { for (const [i, id] of ['app-ok', 'app-bad'].entries()) s.items.push({ applicationId: id, companyId: 'c-acme', company: 'Acme', title: id === 'app-ok' ? 'AI Enablement Lead' : 'AI Program Manager', url: 'u', rank: i + 1, reason: 'fit', pickedBy: 'Basira', pickedRunId: 'r', pickedAt: at, state: 'open', updatedAt: at }); });
+    const body = 'At Acme I would bring the same work I do every day. I lead a 20+ member AI Council that sets priorities and adoption roadmaps, and I partner with cybersecurity and compliance on responsible AI governance. '.repeat(7);
+    const good = `Dear Hiring Team,\n\nI am applying for the AI Enablement Lead role at Acme. ${body}\n\nI would welcome the chance to talk.\n\nSincerely,\nRandy Schutt`;
+    await say('Kitab', json({ letters: [{ applicationId: 'app-ok', letter: good }, { applicationId: 'app-bad', letter: 'Dear Hiring Team,\n\nI am so excited to apply. Short.' }, { applicationId: 'not-on-list', letter: good }] }, 'Wrote one.'));
+    await m.runRoutine('kitab-letters');
+    const r = (await settle(m)).find(x => x.routine?.id === 'kitab-letters')!;
+    expect(r.routine!.counts).toMatchObject({ written: 1, refused: 2, waiting: 1 });
+    const saved = await fsp.readFile(path.join(home, 'prepared', 'app-ok.txt'), 'utf8');
+    expect(saved).toMatch(/^Dear Hiring Team,/);
+    expect(saved).not.toMatch(/Sincerely/);
+    await expect(fsp.stat(path.join(home, 'prepared', 'app-bad.txt'))).rejects.toThrow();
+    const sl = (await m.readShortlist()).items;
+    expect(sl.find(i => i.applicationId === 'app-ok')!.letter).toMatchObject({ words: expect.any(Number) });
+    expect(sl.find(i => i.applicationId === 'app-bad')!.letter).toBeUndefined();
+    expect(db.timeline_entries.filter(t => /Cover letter written/.test(String(t.title))).map(t => t.application_id)).toEqual(['app-ok']);
+    expect(await fsp.readFile(r.routine!.reportFile!, 'utf8')).toMatch(/Refused by Agent Hub[\s\S]*Short|Refused by Agent Hub[\s\S]*words/);
     expect(new Set(methods)).toEqual(new Set(['GET', 'POST']));
   });
 
