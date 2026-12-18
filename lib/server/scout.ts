@@ -94,12 +94,14 @@ export async function fetchCandidates(cands: Candidate[], known: Set<string>, li
   const chanByKey = new Map<string, ChannelRecord>();
   for (const ch of lim.channels ?? []) chanByKey.set(ch.key, ch);
   const obsMap = new Map<string, ChannelObservation>();
-  const noteObs = (platform: string, channelId: string | null, name: string, url: string | null, usable: boolean, failed: boolean) => {
+  // usable: has words or is queued; held: kept back only by a limit; failed: nothing usable
+  const noteObs = (platform: string, channelId: string | null, name: string, url: string | null, what: 'usable' | 'held' | 'failed') => {
     const k = channelKey(platform, channelId, name);
     if (!k) return;
-    const cur = obsMap.get(k) ?? { platform, channelId, name, url, usableCount: 0, failedCount: 0 };
-    if (usable) cur.usableCount++;
-    if (failed) cur.failedCount++;
+    const cur = obsMap.get(k) ?? { platform, channelId, name, url, usableCount: 0, failedCount: 0, heldCount: 0 };
+    if (what === 'usable') cur.usableCount++;
+    else if (what === 'held') cur.heldCount = (cur.heldCount ?? 0) + 1;
+    else cur.failedCount++;
     if (url && !cur.url) cur.url = url;
     obsMap.set(k, cur);
   };
@@ -112,7 +114,7 @@ export async function fetchCandidates(cands: Candidate[], known: Set<string>, li
     try { m = await meta(url); }
     catch (e) {
       dropped.push(`${label}: couldn’t open it (${String((e as Error).message).split('\n').find(l => /ERROR/.test(l))?.slice(0, 160) || 'not a recording yt-dlp can read'})`);
-      if (c.ministry || c.speaker) noteObs('youtube', null, c.ministry || c.speaker || '', null, false, true);
+      if (c.ministry || c.speaker) noteObs('youtube', null, c.ministry || c.speaker || '', null, 'failed');
       continue;
     }
     const key = sourceKey(m.extractor_key || m.extractor || 'web', m.id);
@@ -130,7 +132,7 @@ export async function fetchCandidates(cands: Candidate[], known: Set<string>, li
       dropped.push(`${m.title || label}: channel “${existingChan.name}” is marked skip`);
       continue;
     }
-    if (lim.searchMode === 'periodic' && existingChan && existingChan.status !== 'priority') {
+    if (lim.searchMode === 'periodic' && existingChan && existingChan.status !== 'priority' && !existingChan.waiting) {
       dropped.push(`${m.title || label}: channel “${existingChan.name}” already discovered (${existingChan.status})`);
       continue;
     }
@@ -157,7 +159,7 @@ export async function fetchCandidates(cands: Candidate[], known: Set<string>, li
     if (cached.length) {
       const kind = await fsp.readFile(path.join(it.dir, 'kind.txt'), 'utf8').catch(() => 'machine-transcript');
       items.push({ ...it, transcript: kind.trim() as TranscriptKind, state: 'ready' });
-      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, true, false);
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, 'usable');
       continue;
     }
     const pick = pickCaptions(it.lang, subs, auto);
@@ -169,30 +171,34 @@ export async function fetchCandidates(cands: Candidate[], known: Set<string>, li
           await fsp.writeFile(path.join(it.dir, 'segments.json'), JSON.stringify(segs));
           await fsp.writeFile(path.join(it.dir, 'kind.txt'), kind);
           items.push({ ...it, transcript: kind, state: 'ready' });
-          noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, true, false);
+          noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, 'usable');
           continue;
         }
       } catch { /* fall through to transcription */ }
     }
     if (it.lang && it.lang !== 'ht') {
       items.push({ ...it, state: 'skipped', note: `no captions in ${it.lang === 'fr' ? 'French' : 'English'}; only Kreyòl audio is transcribed here` });
-      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, false, true);
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, 'failed');
       continue;
     }
     if (it.durationMin === null) {
       items.push({ ...it, state: 'skipped', note: 'length unknown (live or unfinished?), not transcribed' });
-      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, false, true);
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, 'held');
       continue;
     }
     if (it.durationMin > lim.maxMinutes) {
       items.push({ ...it, state: 'skipped', note: `${it.durationMin} min is over the ${lim.maxMinutes}-minute transcription limit` });
-      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, false, true);
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, 'held');
       continue;
     }
-    if (queued >= lim.maxTranscribe) { items.push({ ...it, state: 'skipped', note: `over this run’s limit of ${lim.maxTranscribe} transcriptions; worth transcribing later` }); continue; }
+    if (queued >= lim.maxTranscribe) {
+      items.push({ ...it, state: 'skipped', note: `over this run’s limit of ${lim.maxTranscribe} transcriptions; worth transcribing later` });
+      noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, 'held');
+      continue;
+    }
     queued++;
     items.push({ ...it, state: 'queued' });
-    noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, true, false);
+    noteObs(it.platform, it.channelId ?? null, it.channel || '', it.channelUrl ?? null, 'usable');
   }
   return { items, dropped, observations: [...obsMap.values()] };
 }
