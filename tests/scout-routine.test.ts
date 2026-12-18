@@ -218,6 +218,26 @@ describe('a transcription stopped for time', () => {
 });
 
 describe('YouTube-first channel registry (deep vs periodic discovery)', () => {
+  it('never counts recordings held back by a limit against a channel, and brings a wrongly skipped channel back', async () => {
+    const { mergeChannels, formatChannelsMd } = await import('@/lib/scout');
+    const start = { version: 1 as const, queriesTried: [], channels: [
+      { key: 'youtube:name:radio tele rapha', platform: 'youtube', name: 'Radio Tele Rapha', url: null, status: 'skip' as const, firstSeen: '2026-12-11', lastChecked: '2026-12-12', videosLogged: 0, emptyChecks: 1, queriesUsed: [], notes: null },
+    ] };
+    const r = mergeChannels(start, [
+      { platform: 'youtube', name: 'Radio Tele Rapha', usableCount: 0, failedCount: 0, heldCount: 2 },
+      { platform: 'youtube', channelId: 'UC_LONG', name: 'Long Sermons', usableCount: 0, failedCount: 0, heldCount: 1 },
+    ], '2026-12-17');
+    expect(r.doc.channels.find(c => c.name === 'Radio Tele Rapha')).toMatchObject({ status: 'active', emptyChecks: 0, waiting: 2 });
+    expect(r.doc.channels.find(c => c.key === 'youtube:UC_LONG')).toMatchObject({ status: 'active', emptyChecks: 0, waiting: 1 });
+    // held twice in a row is still never a skip
+    const again = mergeChannels(r.doc, [{ platform: 'youtube', channelId: 'UC_LONG', name: 'Long Sermons', usableCount: 0, failedCount: 0, heldCount: 1 }], '2026-12-18');
+    expect(again.doc.channels.find(c => c.key === 'youtube:UC_LONG')?.status).toBe('active');
+    // waiting is as of the last check
+    const used = mergeChannels(again.doc, [{ platform: 'youtube', channelId: 'UC_LONG', name: 'Long Sermons', usableCount: 1, failedCount: 0, heldCount: 0 }], '2026-12-19');
+    expect(used.doc.channels.find(c => c.key === 'youtube:UC_LONG')).toMatchObject({ waiting: 0, videosLogged: 1 });
+    expect(formatChannelsMd(r.doc)).toContain('| Waiting |');
+  });
+
   it('tracks newly discovered channels, never duplicates, skips dead channels, and periodic mode skips already-discovered non-priority accounts', async () => {
     const { mergeChannels } = await import('@/lib/scout');
     const init = mergeChannels({ version: 1, queriesTried: [], channels: [] }, [
@@ -226,15 +246,18 @@ describe('YouTube-first channel registry (deep vs periodic discovery)', () => {
     ], '2026-12-12', ['batay espirityèl']);
     expect(init.added).toHaveLength(2);
     expect(init.doc.channels.find(c => c.key === 'youtube:UC1')?.status).toBe('active');
-    expect(init.doc.channels.find(c => c.key === 'youtube:UC_DEAD')?.status).toBe('skip');
+    // one empty check is not enough to skip a channel
+    expect(init.doc.channels.find(c => c.key === 'youtube:UC_DEAD')).toMatchObject({ status: 'active', emptyChecks: 1 });
     expect(init.doc.queriesTried).toEqual(['batay espirityèl']);
 
-    // Re-observing UC1 adds to videosLogged without creating a duplicate row
+    // Re-observing UC1 adds to videosLogged without creating a duplicate row; a second empty check skips UC_DEAD
     const second = mergeChannels(init.doc, [
       { platform: 'youtube', channelId: 'UC1', name: 'Legliz Bethel', usableCount: 2, failedCount: 0 },
+      { platform: 'youtube', channelId: 'UC_DEAD', name: 'Dead Channel', usableCount: 0, failedCount: 1 },
     ], '2026-12-13', ['batay espirityèl', 'san Jezi']);
     expect(second.added).toHaveLength(0);
     expect(second.doc.channels.find(c => c.key === 'youtube:UC1')?.videosLogged).toBe(3);
+    expect(second.doc.channels.find(c => c.key === 'youtube:UC_DEAD')?.status).toBe('skip');
     expect(second.doc.queriesTried).toEqual(['batay espirityèl', 'san Jezi']);
 
     // E2E periodic mode: Legliz Bethel Miami is already active in channels.json, so periodic mode drops it in code

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.1 — 2026-12-17
+- **The Scout's channel registry no longer skips channels that have sermons.** A recording held back only by a limit (this run's cap of transcriptions, over the length limit, length unknown) now counts as `waiting` on its channel, never against it; such a channel stays or becomes active. Before, a new channel was skipped after one empty check instead of two, recordings over the per-run cap weren't recorded at all, and over-length ones counted as empty. Periodic searches still visit a known channel that has recordings waiting. `channels.md` shows a Waiting column.
+
 ## 0.28.0 — 2026-12-17
 - **Kitab, the cover-letter writer** (routine kind `cover-letters`, Randy 2026-12-17: "read the position, read my resume, create something, and ensure it's written semi-professionally"). For each open or ready job on Basira's shortlist that has no letter yet, he reads the posting (JobPilot's job description), Randy's résumé and three of his approved letters, writes the letter, and rereads it. Agent Hub checks each letter in code (200–360 words, greeting, names the company, no clichés, bullets, long dashes or placeholders; listed jobs only; one per job) and saves it as `~/Documents/JobPilot/Cover Letters/Prepared/<applicationId>.txt`. JobPilot Autopilot (its PR "attach a cover letter written ahead of time") attaches that text instead of writing its own; with no file it writes one as before. The shortlist item records the letter; the job gets a timeline note.
 - Order in the daily plan: Nura → Basira → Kitab → Zayd.
