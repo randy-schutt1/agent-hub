@@ -4,7 +4,7 @@ import { baseTop, classify, hourlyTop, lastJsonBlock, leadNotes, normUrl, parseL
 // The rules that decide what Agent Hub saves to JobPilot from a research agent's lead list.
 const lead = (p: Partial<Lead>): Lead => ({
   rank: 1, employer: 'Acme', title: 'AI Enablement Lead', reqId: null, url: 'https://job-boards.greenhouse.io/acme/jobs/1',
-  postedDate: '2026-12-05', location: 'Remote (US)', workArrangement: 'remote', basePay: '$150,000–$180,000', benchmark: 'Kong',
+  postedDate: '2026-12-05', location: 'Remote (US)', workArrangement: 'remote', basePay: '$150,000–$180,000', benchmark: 'Sample',
   reasons: ['Led a 20+ member AI Council', 'Delivered 20+ production AI solutions'], gap: 'No FE domain', matchStrength: 'good',
   availabilityConfirmed: true, ...p,
 });
@@ -75,7 +75,7 @@ describe('verification and scope rules', () => {
 });
 
 describe('pay, notes and parsing', () => {
-  it('skips postings whose range tops out below the minimum ($140k/yr or $70/hr); missing pay stays Undisclosed', () => {
+  it('skips postings whose range tops out below the configured minimum (annual or hourly); missing pay stays Undisclosed', () => {
     expect(baseTop({ basePay: '$110K – $135K' })).toBe(135000);
     expect(baseTop({ basePay: 'Undisclosed' })).toBeNull();
     expect(hourlyTop({ basePay: '$60.50–$75/hr' })).toBe(75);
@@ -95,7 +95,7 @@ describe('pay, notes and parsing', () => {
   });
   it('writes every brief field into the notes, base and total comp apart', () => {
     const n = leadNotes(lead({ reqId: 'R-9', totalComp: '$200k OTE' }), ['x'], { agent: 'Nura', runId: 'abc', dateFound: '2026-12-10' });
-    for (const s of ['Req ID: R-9', 'Posted: 2026-12-05', 'Base pay: $150,000–$180,000 · Total comp (separate): $200k OTE', 'Closest benchmark: Kong', '1. Led', '2. Delivered', 'Biggest gap', 'Flag: x']) expect(n).toContain(s);
+    for (const s of ['Req ID: R-9', 'Posted: 2026-12-05', 'Base pay: $150,000–$180,000 · Total comp (separate): $200k OTE', 'Closest benchmark: Sample', '1. Led', '2. Delivered', 'Biggest gap', 'Flag: x']) expect(n).toContain(s);
   });
   it('maps work arrangement to JobPilot’s remote_type', () => {
     expect([remoteType('Hybrid (Miami)'), remoteType('Remote, US'), remoteType('On-site'), remoteType('')]).toEqual(['hybrid', 'remote', 'on-site', null]);

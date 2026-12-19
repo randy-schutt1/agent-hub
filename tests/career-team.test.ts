@@ -74,7 +74,7 @@ function fakeAutopilot() {
 
 const L = (i: number) => ({ rank: i, employer: `Co${i}`, title: `AI Enablement Lead ${i}`, reqId: `R-${i}`, url: `https://job-boards.greenhouse.io/co${i}/jobs/${i}`,
   postedDate: today(), location: 'Remote (US)', workArrangement: 'remote', basePay: '$150,000–$190,000', baseMax: 190000,
-  benchmark: 'Kong', reasons: ['a', 'b'], gap: 'none', matchStrength: 'strong', availabilityConfirmed: true });
+  benchmark: 'Sample', reasons: ['a', 'b'], gap: 'none', matchStrength: 'strong', availabilityConfirmed: true });
 const json = (v: unknown, report = 'Report.') => `${report}\n\n\`\`\`json\n${JSON.stringify(v)}\n\`\`\`\n`;
 const say = (who: string, text: string) => fsp.writeFile(path.join(answers, `${who}.md`), text);
 
