@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.2 — 2026-12-18
+- **Zayd's long runs no longer fail with "fetch failed".** Node's built-in fetch gives up after 5 minutes without an answer, and JobPilot's Autopilot only answers once every form in the run is filled. Agent Hub now makes that call with `node:http`, which only stops at its own 45-minute limit. Before, a 5-job run was recorded as failed while Autopilot kept filling the forms, so the shortlist never updated.
+
 ## 0.28.1 — 2026-12-17
 - **The Scout's channel registry no longer skips channels that have sermons.** A recording held back only by a limit (this run's cap of transcriptions, over the length limit, length unknown) now counts as `waiting` on its channel, never against it; such a channel stays or becomes active. Before, a new channel was skipped after one empty check instead of two, recordings over the per-run cap weren't recorded at all, and over-length ones counted as empty. Periodic searches still visit a known channel that has recordings waiting. `channels.md` shows a Waiting column.
 
