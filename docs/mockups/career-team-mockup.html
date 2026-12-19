@@ -244,11 +244,11 @@ function renderDetail(){
    <table><tr><th>Routine</th><th>When</th><th>Last</th><th>On</th></tr>
    ${a.routines.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td><span class="tog ${paused[a.id]?'off':''}" data-p="${a.id}"></span></td></tr>`).join('')}</table>
    ${a.id==='zayd'?`<table><tr><th>Today</th><th></th></tr>
-     <tr><td>Softdocs · AI Enablement Mgr</td><td><span class="chip">SUBMITTED</span></td></tr>
-     <tr><td>InStride · Dir AI Capability</td><td><span class="chip">SUBMITTED</span></td></tr>
-     <tr><td>NextEra · Strategic Projects</td><td><span class="chip">SUBMITTED</span></td></tr>
-     <tr><td>DMS · AI Enablement Lead</td><td><span class="chip warn">NEEDS YOU · 2 questions</span></td></tr>
-     <tr><td>Oracle · AI Program Mgr</td><td><span class="chip warn">FAILED · login wall</span></td></tr></table>
+     <tr><td>Northwind · AI Enablement Mgr</td><td><span class="chip">SUBMITTED</span></td></tr>
+     <tr><td>Fabrikam · Dir AI Capability</td><td><span class="chip">SUBMITTED</span></td></tr>
+     <tr><td>Contoso · Strategic Projects</td><td><span class="chip">SUBMITTED</span></td></tr>
+     <tr><td>Acme · AI Enablement Lead</td><td><span class="chip warn">NEEDS YOU · 2 questions</span></td></tr>
+     <tr><td>Globex · AI Program Mgr</td><td><span class="chip warn">FAILED · login wall</span></td></tr></table>
      <div class="sk">SUBMITS TODAY 3 / 5</div>`:''}
    ${reports.length?`<div class="sk" style="margin-top:6px">TEAM</div><div>${reports.map(r=>r.name).join(' · ')}</div>`:''}
    <div style="display:flex;gap:8px;margin-top:12px"><span class="btn">Run now</span><span class="btn o">Report</span><span class="btn o">Message</span></div>`}`;
@@ -276,9 +276,9 @@ function renderDig(){
     </div>
     <div class="chain"><span>Nura ✓</span><i>→</i><span>Basira ✓</span><i>→</i><span>Zayd ✓</span><i>→</i><span><span class="dot working"></span> Fahd</span></div>
     <div class="items">
-      <div>⚠ DMS · AI Enablement Lead: 2 questions Zayd couldn't answer <em>open in JobPilot</em></div>
-      <div>✕ Oracle · AI Program Mgr: login wall, skipped <em>Zayd</em></div>
-      <div>✓ Softdocs, InStride, NextEra submitted <em>Zayd</em></div>
+      <div>⚠ Acme · AI Enablement Lead: 2 questions Zayd couldn't answer <em>open in JobPilot</em></div>
+      <div>✕ Globex · AI Program Mgr: login wall, skipped <em>Zayd</em></div>
+      <div>✓ Northwind, Fabrikam, Contoso submitted <em>Zayd</em></div>
       <div>✎ 4 outreach drafts ready (2 LinkedIn, 2 follow-ups) <em>Fahd</em></div>
     </div>`+ask;
   } else {

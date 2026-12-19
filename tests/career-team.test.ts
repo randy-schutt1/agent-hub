@@ -222,41 +222,41 @@ describe('career team', () => {
     const m = await mods();
     await team(m);
     const old = new Date(Date.now() - 10 * 864e5).toISOString();
-    db.applications.push({ id: 'app-dms', user_id: USER, company_id: 'c-dms', job_title: 'AI Enablement Lead', job_url: 'https://x/dms', status: 'Applied', notes: null, source: 'Nura', date_found: today() });
-    db.companies.push({ id: 'c-dms', user_id: USER, name: 'DMS' });
-    await m.withShortlist(s => { s.items.push({ applicationId: 'app-dms', companyId: 'c-dms', company: 'DMS', title: 'AI Enablement Lead', url: null, rank: 1, reason: 'r', pickedBy: 'Basira', pickedRunId: 'x', pickedAt: old, state: 'needs-you', note: 'Upload a writing sample', updatedAt: old }); });
-    confirmed.add('app-dms');
+    db.applications.push({ id: 'app-acme', user_id: USER, company_id: 'c-acme', job_title: 'AI Enablement Lead', job_url: 'https://x/acme', status: 'Applied', notes: null, source: 'Nura', date_found: today() });
+    db.companies.push({ id: 'c-acme', user_id: USER, name: 'Acme' });
+    await m.withShortlist(s => { s.items.push({ applicationId: 'app-acme', companyId: 'c-acme', company: 'Acme', title: 'AI Enablement Lead', url: null, rank: 1, reason: 'r', pickedBy: 'Basira', pickedRunId: 'x', pickedAt: old, state: 'needs-you', note: 'Upload a writing sample', updatedAt: old }); });
+    confirmed.add('app-acme');
     // Zayd's run: nothing new to apply to, but the hand-finished job is confirmed from its tab
     await say('Zayd', json({ apply: [], drop: [] }));
     await m.runRoutine('zayd-apply');
     await settle(m);
     expect(autopilotCalls.map(c => c.op)).toEqual(['confirm']);
     expect((await m.readShortlist()).items[0]).toMatchObject({ state: 'submitted', note: 'Finished by Randy: Application received' });
-    expect((await m.readApplied()).items.map(i => [i.applicationId, i.by, i.basira, i.jobpilotStatus])).toEqual([['app-dms', 'randy', 'new', 'Applied']]);
+    expect((await m.readApplied()).items.map(i => [i.applicationId, i.by, i.basira, i.jobpilotStatus])).toEqual([['app-acme', 'randy', 'new', 'Applied']]);
 
     // Basira, as backlog evaluator, gets it on her next run and it is marked seen; she can't pick it
-    await say('Basira', json({ picks: [{ applicationId: 'app-dms', rank: 1, reason: 'x' }], passed: [] }));
+    await say('Basira', json({ picks: [{ applicationId: 'app-acme', rank: 1, reason: 'x' }], passed: [] }));
     await m.runRoutine('basira-curate');
     const runs = await settle(m);
     const br = runs.find(r => r.routine?.id === 'basira-curate')!;
     expect(br.routine!.counts).toMatchObject({ picked: 0, applied: 1 });
-    expect(await fsp.readFile(br.routine!.reportFile!, 'utf8')).toMatch(/Applied since the last run[\s\S]*AI Enablement Lead\*\*, DMS[\s\S]*by Randy; JobPilot: Applied/);
+    expect(await fsp.readFile(br.routine!.reportFile!, 'utf8')).toMatch(/Applied since the last run[\s\S]*AI Enablement Lead\*\*, Acme[\s\S]*by Randy; JobPilot: Applied/);
     expect((await m.readApplied()).items[0].basira).toBe('seen');
 
     // Nasih: Gmail shows an interview request for one; another, applied 10 days ago with no reply, gets a follow-up draft
     await m.withApplied(a => { a.items[0].appliedAt = old; a.items.push({ ...a.items[0], applicationId: 'old-1', companyId: 'c-acme', company: 'Acme', title: 'Data Analyst', followUp: {} }); });
-    gmail = { DMS: ['recruiter@dms.com · Next steps · Could you share times for a call? · Dec 11'] };
-    await say('Nasih', json({ updates: [{ applicationId: 'app-dms', signal: 'interview', evidence: 'Recruiter asked for times for a call' }, { applicationId: 'old-1', signal: 'no-reply' }],
-      drafts: [{ applicationId: 'old-1', title: 'To the hiring team, Acme: follow-up', body: 'Hello' }, { applicationId: 'app-dms', title: 'x', body: 'y' }] }));
+    gmail = { Acme: ['recruiter@acme.example · Next steps · Could you share times for a call? · Dec 11'] };
+    await say('Nasih', json({ updates: [{ applicationId: 'app-acme', signal: 'interview', evidence: 'Recruiter asked for times for a call' }, { applicationId: 'old-1', signal: 'no-reply' }],
+      drafts: [{ applicationId: 'old-1', title: 'To the hiring team, Acme: follow-up', body: 'Hello' }, { applicationId: 'app-acme', title: 'x', body: 'y' }] }));
     await m.runRoutine('nasih-followup');
     const nr = (await settle(m)).find(r => r.routine?.id === 'nasih-followup')!;
     expect(nr.routine!.summary).toBe('1 reply need you · 1 follow-up draft');
     expect(db.generated_artifacts.map(a => [a.kind, a.application_id, a.prompt_version])).toEqual([['follow_up_email', 'old-1', 'agent-hub:Nasih']]);
-    expect(db.timeline_entries.filter(t => /Reply seen/.test(String(t.title))).map(t => t.application_id)).toEqual(['app-dms']);
+    expect(db.timeline_entries.filter(t => /Reply seen/.test(String(t.title))).map(t => t.application_id)).toEqual(['app-acme']);
     const ctx = JSON.parse(await fsp.readFile(path.join(nr.routine!.contextDir, 'applications.json'), 'utf8'));
-    expect(ctx.find((x: { applicationId: string }) => x.applicationId === 'app-dms').gmail).toEqual(gmail.DMS);
+    expect(ctx.find((x: { applicationId: string }) => x.applicationId === 'app-acme').gmail).toEqual(gmail.Acme);
     const items = (await m.readApplied()).items;
-    expect(items.find(i => i.applicationId === 'app-dms')!.followUp).toMatchObject({ signal: 'interview', needsYou: 'Move it to Interviewing in JobPilot and reply.' });
+    expect(items.find(i => i.applicationId === 'app-acme')!.followUp).toMatchObject({ signal: 'interview', needsYou: 'Move it to Interviewing in JobPilot and reply.' });
     expect(items.find(i => i.applicationId === 'old-1')!.followUp.draftedAt).toBeTruthy();
     expect(new Set(methods)).toEqual(new Set(['GET', 'POST']));
   });
