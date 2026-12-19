@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import { storeDir } from './store';
 import { jobpilotDir } from './jobpilot';
 
@@ -36,13 +37,31 @@ export async function ensureJobPilot(): Promise<void> {
   throw new Error(`JobPilot didn’t come up at ${jobpilotLocal()} within 3 minutes (log: ${path.join(storeDir(), 'team', 'jobpilot.log')}).`);
 }
 
-async function call<T>(op: 'apply' | 'submit' | 'status' | 'confirm', ids?: string[]): Promise<T> {
-  const r = await fetch(`${jobpilotLocal()}/api/agent/autopilot`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-hub': '1' },
-    body: JSON.stringify({ op, ...(ids ? { ids } : {}) }),
-    signal: AbortSignal.timeout(45 * 60e3), // filling forms takes minutes per job
+/**
+ * POST JSON and wait up to `ms` for the whole answer. Node's built-in fetch gives up after 5 minutes
+ * without response headers ("fetch failed"), and Autopilot only answers once every form is filled, which
+ * takes longer for a full run. node:http has no such limit; only this deadline applies.
+ */
+function postJson(url: string, body: unknown, ms: number): Promise<{ ok: boolean; status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const payload = JSON.stringify(body);
+    const req = http.request({ hostname: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-agent-hub': '1', 'content-length': Buffer.byteLength(payload) } }, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => { clearTimeout(timer); const status = res.statusCode || 0; resolve({ ok: status >= 200 && status < 300, status, text: Buffer.concat(chunks).toString('utf8') }); });
+      res.on('error', e => { clearTimeout(timer); reject(e); });
+    });
+    const timer = setTimeout(() => req.destroy(new Error(`no answer within ${Math.round(ms / 60e3)} minutes`)), ms);
+    req.on('error', e => { clearTimeout(timer); reject(e); });
+    req.end(payload);
   });
-  const text = await r.text();
+}
+
+async function call<T>(op: 'apply' | 'submit' | 'status' | 'confirm', ids?: string[]): Promise<T> {
+  const r = await postJson(`${jobpilotLocal()}/api/agent/autopilot`, { op, ...(ids ? { ids } : {}) }, 45 * 60e3); // filling forms takes minutes per job
+  const text = r.text;
   let j: { ok?: boolean; data?: T; error?: string } = {};
   try { j = JSON.parse(text); } catch { /* not JSON */ }
   if (!r.ok || j.ok === false) throw new Error(`JobPilot Autopilot ${op} failed (${r.status}): ${j.error || text.slice(0, 300)}`);
