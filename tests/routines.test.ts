@@ -44,7 +44,7 @@ function fakeJobPilot() {
 const answer = (leads: object[], extra = '') => `## Nura report\n${extra}Found ${leads.length}.\n\n\`\`\`json\n${JSON.stringify({ leads, skipped: [], held: [], zaydPicks: [], toolsUsed: ['web_search'], checksNotCompleted: [] })}\n\`\`\`\n`;
 const L = (i: number, p: object = {}) => ({ rank: i, employer: i === 1 ? 'Acme' : `Co${i}`, title: `AI Enablement Lead ${i}`, reqId: `R-${i}`, url: `https://job-boards.greenhouse.io/co${i}/jobs/${i}`,
   postedDate: new Date().toISOString().slice(0, 10), location: 'Remote (US)', workArrangement: 'remote', basePay: '$150,000–$190,000', baseMax: 190000,
-  benchmark: 'Kong', reasons: ['AI Council of 20+', '20+ production AI solutions'], gap: 'none', matchStrength: 'strong', availabilityConfirmed: true, ...p });
+  benchmark: 'Sample', reasons: ['AI Council of 20+', '20+ production AI solutions'], gap: 'none', matchStrength: 'strong', availabilityConfirmed: true, ...p });
 
 async function mods() {
   vi.resetModules();
@@ -69,7 +69,7 @@ async function setup(m: Awaited<ReturnType<typeof mods>>) {
   const { assignment } = await m.reserveAssignment(a.id, 'amanah:jobpilot', 'codex');
   await m.attachRun(a.id, assignment.id, 'setup', 'codex-session-1');
   await m.upsertRoutine({ id: 'nura-jobpilot', name: 'Daily job search', kind: 'jobpilot-leads', agentId: a.id, assignmentId: assignment.id, buildingId: 'amanah:jobpilot',
-    providers: ['codex', 'claude', 'gemini'], schedule: { time: '08:00', tz: 'America/New_York', enabled: true }, benchmarks: [{ label: 'Kong — Senior AI Enablement Specialist – FE', summary: 'Embed with teams.' }],
+    providers: ['codex', 'claude', 'gemini'], schedule: { time: '08:00', tz: 'America/New_York', enabled: true }, benchmarks: [{ label: 'Sample — AI Enablement Specialist', summary: 'Embed with teams.' }],
     maxLeads: 10, lookbackDays: 14, overlapHours: 24, payTarget: 140000, source: 'Nura', brief: '# Nura brief\nFind roles.' });
   return { agent: a, assignment };
 }
