@@ -8,6 +8,9 @@
 - **Google Drive** (`Haitian Dawah Curriculum`, the owner's Google Drive; folder IDs are in the local `HANDOFF.private.md`): today's outputs uploaded by hand on 2026-12-13 (research/inbox, research/dossiers, glossary, series, drafts/L1–L6 `.md`); registry as `reference/channels-2026-12-17.*` (the Drive connector can't overwrite files it didn't create). Nothing syncs automatically.
 
 ### External blockers
+- **Personal details still in this public repo's git history (owner decision 2026-12-19: purge history, keep the repo public).** PRs #40 and #41 removed them from the current files. The rewritten history (email, Drive folder IDs, employer names, pay figures; rules in `ah_rules.py`) is ready at `~/Library/Application Support/Claude/side-session-notes/local_00cc9f3f-5191-4b6e-bf15-bac070020928/agent-hub-purge/`. Claude's force-push is blocked by the permission settings, so the owner runs it.
+  - Steps: regenerate the rewrite from current `main` first (anything merged after this note must be in it), then in that folder: `git remote add origin https://github.com/randy-schutt1/agent-hub.git` and `git push --force origin 'refs/heads/*:refs/heads/*'`. Then `git fetch && git reset --hard origin/main` in this checkout, rebase `feat/tailnet` (one local commit) onto the rewritten base, and ask GitHub Support to clear `refs/pull/1..41` and cached commits.
+  - Verify: `git ls-remote https://github.com/randy-schutt1/agent-hub.git refs/heads/main` matches the rewritten `main`; a scan of every commit for the email and Drive IDs finds nothing.
 - **Scholar sign-off for L1–L6:** write `<draft>.scholar.json` or `POST /api/dawah/scholar` (see AGENTS.md); Baligh's Kreyòl starts by itself after.
 - **Antigravity CLI sign-in:** the 2026-12-13 15:36 excerpt run failed with "authentication failed or timed out" (agy printed a Google sign-in link). The next run worked; if it recurs, run `agy` once in a terminal and sign in.
 
