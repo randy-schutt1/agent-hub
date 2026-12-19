@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+
+# local-only notes with personal details (moved out of HANDOFF.md)
+HANDOFF.private.md

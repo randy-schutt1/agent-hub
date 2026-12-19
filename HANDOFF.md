@@ -5,7 +5,7 @@
 - **Transcriber 0.26.1/0.27.1 verified live:** all 8 queued sermons finished; `youtube:pQkEIXzEVjU` (69 min) failed after 3 tries with 34 min saved.
 - **Channel registry (PR #38, v0.28.1):** limits (per-run cap, length) count as `waiting`, never against a channel; new channels need 2 empty checks to skip. `reference/channels.json` repaired and merged (curriculum `38ec03c`): 155 channels (5 priority, 150 active) incl. 134 from an Antigravity app search (`reference/channel-candidates.json`, every URL and channel id checked with yt-dlp; 3 dropped) and its 110 searches in `queriesTried`.
 - **Known gap:** in `searchMode: 'periodic'`, `fetchCandidates` drops every known non-priority channel with nothing waiting, including the 134 never-mined ones. The Scout runs in `deep` (default), where this doesn't apply.
-- **Google Drive** (`Haitian Dawah Curriculum`, brightwaveai@gmail.com): today's outputs uploaded by hand on 2026-12-13 (research/inbox, research/dossiers, glossary, series, drafts/L1–L6 `.md`); registry as `reference/channels-2026-12-17.*` (the Drive connector can't overwrite files it didn't create). Nothing syncs automatically.
+- **Google Drive** (`Haitian Dawah Curriculum`, the owner's Google Drive; folder IDs are in the local `HANDOFF.private.md`): today's outputs uploaded by hand on 2026-12-13 (research/inbox, research/dossiers, glossary, series, drafts/L1–L6 `.md`); registry as `reference/channels-2026-12-17.*` (the Drive connector can't overwrite files it didn't create). Nothing syncs automatically.
 
 ### External blockers
 - **Scholar sign-off for L1–L6:** write `<draft>.scholar.json` or `POST /api/dawah/scholar` (see AGENTS.md); Baligh's Kreyòl starts by itself after.
@@ -13,11 +13,11 @@
 
 ## Where things stand (2026-12-12, v0.27.0): Scout YouTube-first channel registry + deep / periodic discovery
 - **Built (`v0.27.0`, PR #35):** `dawah-scout` now maintains `reference/channels.json` + `.md` in the curriculum folder (`mergeChannels` / `formatChannelsMd` in `lib/scout.ts`, `fetchCandidates` in `lib/server/scout.ts`). Tracks `priority`, `active`, `exhausted`, and `skip` channels plus `queriesTried`; channels yielding 0 usable recordings move to `skip` after 2 empty checks and are never re-added. `searchMode: 'deep'` (default) sweeps YouTube broadly; `'periodic'` skips already-discovered non-priority accounts in code and rotates fresh Kreyòl/French/diaspora queries.
-- **Seeded:** `~/projects/writing/haitian-dawah-curriculum/reference/channels.json` + `.md` (`5d2e69b`) with 21 channels (5 priority, 8 active, 8 skip from batch `a79e0960`). `reference/` in Google Drive (`1r-e-UBMKS4mzmbMQnHzWhAzSoQj95bp1`) has the other 5 standard reference files; `channels.md`/`.json` hit the Drive plugin's per-minute project quota during upload (upload with `gdrive mutate upload` once quota resets).
+- **Seeded:** `~/projects/writing/haitian-dawah-curriculum/reference/channels.json` + `.md` (`5d2e69b`) with 21 channels (5 priority, 8 active, 8 skip from batch `a79e0960`). `reference/` in Google Drive has the other 5 standard reference files; `channels.md`/`.json` hit the Drive plugin's per-minute project quota during upload (upload with `gdrive mutate upload` once quota resets).
 
 ## Where things stand (2026-12-12, v0.26.0+): Haitian Dawah live test + centralized Google Drive folder
 - **Live orchestration test passed:** Retried persona runs for Baligh (`7e556197`), Adib (`f0e94ac0`), and Qayyim (`e9b34200`) — all 13 agents now have bound chat sessions. Ran `qayyim-plan` (`03fb8060`) → dispatched `naqib-plan` (`9a9e73e7`) → dispatched `rahhal-scout` + `fahim-ethnography`/`munsif-theology`/`lisan-glossary` (`after: 0`), where `rahhal-scout` cleanly held because batch `a79e0960` is still transcribing. Fixed Claude trailing `SessionEnd` hook log parsing in `runs.ts` (PR #33).
-- **Centralized Google Drive folder (`brightwaveai@gmail.com`):** `Haitian Dawah Curriculum` (`1waMQNwqlJyCWj9Cwt6rlEDHMVlJZwYtF`) with subfolders `lessons` (`1Gf6B6BGnrlDcNl82fFsGRaJK1yxgFZUO`), `research` (`1qfnggdYtYEPXovC_vzY5bieVXMykvWMl`), `strategy` (`1Pv3EAflALLw6H0nKp9qmrrLJ3JA2CMdR`), and `drafts` (`1pSccLN9W9RcHh8KXpxgqUVZDs0thZ1Gc`). Note: the `gdrive` CLI is an Antigravity plugin shim (not available to the standalone `next dev` server outside Antigravity), so Drive uploads run from Antigravity sessions (or `/schedule`) unless Google Drive for Desktop / standalone credentials are added later.
+- **Centralized Google Drive folder (owner's account):** `Haitian Dawah Curriculum` with subfolders `lessons`, `research`, `strategy` and `drafts` (folder IDs in the local `HANDOFF.private.md`). Note: the `gdrive` CLI is an Antigravity plugin shim (not available to the standalone `next dev` server outside Antigravity), so Drive uploads run from Antigravity sessions (or `/schedule`) unless Google Drive for Desktop / standalone credentials are added later.
 
 ## Where things stand (2026-12-12 morning, v0.26.0): Unified Roster & Org UI, profile pictures everywhere, multi-project Org navigation
 - **Built**: Unified the `R` Roster modal (`components/RosterBook.tsx`, `components/OrgChart.tsx`, `components/TeamView.tsx`, `components/BalanceView.tsx`, `app/globals.css`) to match Org's clean light/dark professional look with a persistent **Agents · Team · Balance · Org** header bar (fixing navigation back from Org).
@@ -118,68 +118,24 @@
   - Earlier on 2026-12-11 the transcriber could not load while Ollama's llama-server held ~13 GB and swap was full. Covered by the timeout path in tests only.
 
 ## Where things stand (2026-12-11, v0.10.0): Zayd rules, applied hand-off, follow-ups
-- **JobPilot (PR #12, merged; checkout `fix/applied-date-on-status-change` fast-forwarded to it, not pushed)**:
-  - **Salary**: the posting's top above `salaryMinimum` → top − $10K (range top − $15K / top − $5K), never below the minimum. The answer bank `salaryMinimum` was raised $125,000 → $140,000, and `targetSalaryRange` set to "$140,000+" (was "$130,000 - $140,000") (local `data/answer-bank.json`).
-  - **Pending list**: every field left for Randy goes to the answer bank's pending list.
-  - **Workday sign-in**: account per employer site; password in the macOS Keychain ("JobPilot Workday"); sheet without passwords at `~/Documents/JobPilot/Workday Accounts.csv`.
-  - **`confirm` op**: a job finished by hand in a filled tab moves to Applied.
-- **Agent Hub (PR #12)**:
-  - `team/applied.json` hand-off: Zayd → Basira (backlog evaluator) and Nasih.
-  - **Nasih** `cca60929`: follow-up agent, Claude, reports to Rashid, routine `nasih-followup` (`application-followup`; 7 days to the first follow-up; max 5 drafts, 10 checks).
-  - Rashid's brief includes Nasih (earlier copy `brief.md.before-0.10.0`).
-  - The tick waits for the internet; network failures retry once after 3 minutes.
-- **2026-12-11 08:00**: Rashid's scheduled plan failed with ENOTFOUND right after wake (no fallback for network errors then). That is the reason for the network fix. Nothing ran this morning.
-- **Live checks (10:02 ET)**:
-  - Zayd on Codex failed: Codex usage limit until **Dec 17, 8:50 AM**.
-  - Zayd rerun on Claude (`e1069564`): success. The `confirm` call reached JobPilot (200); DMS and GoodLeap are still open in their tabs, so still needs-you.
-  - JobPilot's Apply browser is **not signed in to Gmail**; Google refused the application account on this profile (see External blockers).
-- **Not verified live**:
-  - Workday account creation / sign-in (no Workday job shortlisted yet).
-  - The salary rule on a real form.
-  - Nasih's Gmail reading (blocked, see below) and his drafts.
-  - The network wait/retry at a real 8:00 wake.
+- **JobPilot (PR #12, merged)**: salary rule for application forms (derived from the posting's range and the answer bank's minimum; figures live only in JobPilot's local answer bank), pending list for fields left for Randy, per-site Workday accounts (passwords in the macOS Keychain), and a `confirm` op that moves a job finished by hand to Applied.
+- **Agent Hub (PR #12)**: `team/applied.json` hand-off (Zayd → Basira and Nasih); **Nasih**, the follow-up agent (Claude, reports to Rashid, routine `nasih-followup`); Rashid's brief includes Nasih; the tick waits for the internet and network failures retry once after 3 minutes.
+- **Live checks (2026-12-11)**: Zayd on Codex hit the usage limit; the rerun on Claude succeeded and the `confirm` call reached JobPilot (200). JobPilot's Apply browser is not signed in to Gmail (see External blockers).
+- **Not verified live**: Workday account creation / sign-in, the salary rule on a real form, Nasih's Gmail reading and drafts, the network wait/retry at a real 8:00 wake.
 
 ## Earlier (2026-12-10 late, v0.9.2): career team
-- **Team (live in `~/.agent-hub/roster.json`)**, all assigned to JobPilot (Amanah) with their own sessions:
-  - **Rashid** `1af5c9a1`: Career orchestrator. Claude, session `24edcf8b…`.
-  - **Fahd** `ee24f786`: Hunter lead, outreach. Claude, `c9948a87…`. Reports to Rashid.
-  - **Nura** `40f174e5`: job scout. Codex, `01a261fd…`. Reports to Fahd.
-  - **Basira** `2139b7d1`: job curator. Codex, `01a2632a-5802-7cf3…`. Reports to Fahd.
-  - **Zayd** `1a979f96`: application specialist. Codex, `01a2632a-5802-7b21…`. Reports to Fahd.
-- **Routines** (briefs in `~/.agent-hub/routines/<id>/brief.md`):
-  - `rashid-plan` (orchestrator-plan): Claude → Codex.
-  - `nura-jobpilot` (unchanged search).
-  - `basira-curate` (max 5 picks): Codex → Claude.
-  - `zayd-apply` (max 5 per run, cap 5 submits a day, **`submit: false`, prepare only**): Codex → Claude.
-  - `fahd-outreach` (max 5 drafts, last 7 days): Claude → Codex.
-- **Nura's brief**: no longer asks her to pick for Zayd (the earlier copy is `brief.md.before-0.9.0`).
-- **Schedule**: only `com.agenthub.routine.rashid-plan` runs, daily at 08:00 ET. Rashid hands out Nura → Basira → Zayd → Fahd with `after`. Nura's own plist was booted out and moved to the Trash; her routine shows schedule disabled.
-- **Verified live (2026-12-10 22:35 ET)**: a message to Rashid ("hand Basira her shortlist only") came back with a dispatch block. The plan (source: message) started Basira's `basira-curate`; run `18c47c20` (gpt-6.2-astra) shortlisted 2 of 682 Saved jobs:
-  - Digital Media Solutions, AI Enablement Lead
-  - GoodLeap, Director, Servicing AI & Strategic Projects
-
-  It wrote 2/2 JobPilot timeline notes and a report with reasons, résumé angles and the jobs it passed over. The inbox and digest were written; the digest showed the task as still "started", which is fixed in 0.9.1.
-- **Zayd live (run `5b19d28a`, prepare only)**: both postings checked live; Autopilot filled both and stopped; nothing submitted. Both **need Randy**:
-  - DMS (Paylocity): address, county, state and a job end date are missing from JobPilot's answer bank (Autopilot added them to its pending list).
-  - GoodLeap (Lever): Autopilot couldn't find the application form.
-
-  The tabs stay open in JobPilot's Apply browser while JobPilot keeps running.
-- **Not verified live**:
-  - Rashid's scheduled 8:00 plan.
-  - Nura dispatched by a plan.
-  - A Zayd submit (off).
-  - Fahd's drafts.
-
-  All are covered by `tests/career-team.test.ts` (fake CLI, fake JobPilot DB, fake Autopilot).
-
-- **Codex model (2026-12-11): gpt-6.1-terra everywhere, never gpt-6.2-astra** (Randy's rule). `.env.local` `AGENT_HUB_CODEX_MODEL=gpt-6.1-terra` (running server's /api/models confirms hubDefault terra), and every roster agent with a Codex default (Nura, Rashid, Fahd, Basira, Zayd, Nasih) has `models.codex = gpt-6.1-terra`; no agent or routine names astra. Codex hit the ChatGPT usage limit on 12-11; Randy is resetting it. Terra answered a live check on 12-10; re-check after the reset with `codex exec --json --ephemeral --skip-git-repo-check -m gpt-6.1-terra "Reply with exactly: OK"`.
-- Run `6e14bf68` (12-11, 14 days, new reference inputs): 7 added, all UnitedHealth Group/Optum (mostly product director/VP), 15 skipped, 9 held (4 strong matches held only for unstated employment type: EnergyHub, McKesson, 2× Sanofi). Nura: 32 JobPilot records.
-- **Nura, late 2026-12-10 (v0.9.3)**: 14-day reruns under the new scope. Run `641baf6b` (strict brief) added 3; run `d45f021a` (loosened brief: wider role titles, gaps flagged not skipped) added 18 (11 of them banks: Citi ×6, Capital One ×4, SMBC, against `avoidIndustries` in JobPilot's answer bank). Nura has 25 JobPilot records. After that: her brief skips the answer bank's avoid industries (incl. banking), clearance and AI-sales roles, and pure engineering roles; each run now also gets `jobpilot-companies.tsv` (tracked companies with careers URLs) and `reference-jobpilot-search-notes.md` (from `~/.agent-hub/routines/nura-jobpilot/reference/`: preferences, past search rules, model roles, search segments, verification tips from JobPilot's apply log and docs). Metro Elevator's benchmark now reads the full JD (`benchmarks/metro-elevator.txt`, from ~/Downloads/AI Business Solutions Lead (1).docx). Not yet run with these inputs (next: Rashid's 8:00 plan). The 11 bank leads are still Saved in JobPilot.
+- **Team** (live in `~/.agent-hub/roster.json`, all assigned to JobPilot): Rashid (orchestrator, Claude), Fahd (hunter lead, Claude), Nura (job scout, Codex), Basira (curator, Codex), Zayd (application specialist, Codex). Fahd's reports: Nura, Basira, Zayd.
+- **Routines** (briefs in `~/.agent-hub/routines/<id>/brief.md`): `rashid-plan`, `nura-jobpilot`, `basira-curate` (max 5 picks), `zayd-apply` (max 5 per run, cap 5 submits a day, **`submit: false`, prepare only**), `fahd-outreach` (max 5 drafts).
+- **Schedule**: only `com.agenthub.routine.rashid-plan` runs, daily at 08:00 ET; Rashid hands out Nura → Basira → Zayd → Fahd with `after`.
+- **Verified live (2026-12-10)**: a message to Rashid came back with a dispatch block and started Basira's run, which shortlisted 2 jobs with timeline notes and a report. Zayd's prepare-only run filled both and stopped; nothing was submitted, and both need Randy (missing answer-bank fields on one, no application form found on the other).
+- **Not verified live**: Rashid's scheduled 8:00 plan, Nura dispatched by a plan, a Zayd submit (off), Fahd's drafts. All are covered by `tests/career-team.test.ts` (fake CLI, fake JobPilot DB, fake Autopilot).
+- **Codex model (2026-12-11): gpt-6.1-terra everywhere, never gpt-6.2-astra** (Randy's rule). `.env.local` `AGENT_HUB_CODEX_MODEL=gpt-6.1-terra`, and every roster agent with a Codex default has `models.codex = gpt-6.1-terra`. Re-check with `codex exec --json --ephemeral --skip-git-repo-check -m gpt-6.1-terra "Reply with exactly: OK"`.
+- **Nura's brief** skips the answer bank's avoid-industries, clearance, AI-sales and pure engineering roles; each run also gets `jobpilot-companies.tsv` and `reference-jobpilot-search-notes.md` from `~/.agent-hub/routines/nura-jobpilot/reference/`. Run details (companies, counts) are in the local `HANDOFF.private.md`.
 
 ## Earlier state (2026-12-10, v0.8.0)
 - **Nura** (roster id `40f174e5`, Job search, default CLI Codex; defaults Codex gpt-6.2-astra, Claude claude-sonnet-5-5) is assigned to JobPilot (assignment `2f3f5bff`, Codex session `01a261fd…`). Her routine `nura-jobpilot` (Daily job search) has the full standing brief at `~/.agent-hub/routines/nura-jobpilot/brief.md`; ledger, reports and per-run inputs are in the same folder. Fallback order Codex → Claude → Gemini (automatic only for scheduled runs that fail on usage/rate limits).
-- First run `03dc366b` (started 17:06 ET by `launchctl kickstart` of the daily job, so trigger "schedule"; finished 21:21 ET, ~4 h 15 m, ~3.9 M input tokens mostly cached): success, window Nov 26 00:00 → Dec 10 17:06 ET. 4 added to JobPilot as Saved/source Nura (Softdocs AI Enablement Manager, Digital Media Solutions AI Enablement Lead, NextEra Strategic Projects Lead, InStride Director AI Capability Solutions), 13 skipped, 5 held (American Express Sunrise hybrid, Opensity, WAI, AmTrust, Oracle). Read back 4/4; JobPilot went 772 → 776 records, all four `created_at == updated_at`; they show on the hosted Pipeline and record pages. Session confirmed gpt-6.2-astra. Verified in her Codex session: web_search (search + open_page on Lever/Greenhouse/Paylocity/Workday/Oracle portals), reads of the JobPilot snapshot, ledger, résumé and benchmark files; shell network is blocked by the read-only sandbox (curl failed), so only Agent Hub writes to JobPilot.
-- Scope change (v0.8.1, 2026-12-10 evening): up to 50 leads per run (another agent curates the backlog); locations = U.S. remote open to, or hybrid/on-site in, MA, NC, TN, SC, GA, FL, VA, WV, KY, CT, TX, IL, OH; pay minimum $140k/yr base or $70/hr (below-minimum ranges skipped by Agent Hub, Undisclosed kept); full-time, or contract / contract-to-hire with ≥6 months before conversion. Routine: `maxLeads: 50`, `payTargetHourly: 70`. Previous brief kept nowhere else (diff in the session); JobPilot's answer bank still says salaryMinimum $125,000 / hourly $85 (used by Autopilot forms, not by Nura).
+- First run `03dc366b` (2026-12-10, started by `launchctl kickstart`, ~4 h 15 m): success; leads added to JobPilot as Saved/source Nura and read back; shell network is blocked by the read-only sandbox, so only Agent Hub writes to JobPilot. Details in the local `HANDOFF.private.md`.
+- Scope change (v0.8.1, 2026-12-10 evening): up to 50 leads per run; location, pay floor and employment-type rules live in the routine brief and config (`maxLeads: 50`, `payTargetHourly`), not here.
 - Daily schedule: launchd `com.agenthub.routine.nura-jobpilot` at 08:00 local (Mac is America/New_York) → `scripts/routine-tick.sh` (starts Agent Hub if :3039 is down). Next run Fri Dec 11, 8:00 AM EST. The Mac must be on and logged in; asleep at 8:00 → runs on wake; off → skipped, and the next run catches up from the last successful search.
 - Roster Book → Nura → JobPilot row: routine line (schedule, next run, last counts), **Report** (latest report), **Run now** (CLI + model for that run only).
 - Not verified live: a real Claude or Gemini fallback run of the routine (Claude's web fetch worked in a separate headless test; fallback logic covered by tests with fake CLIs); a run at the actual 8:00 trigger time.
@@ -195,9 +151,9 @@
 ## External blockers
 - **Scout transcription needs free memory**: the Kreyòl Whisper model (~3 GB on MPS) did not load while Ollama's llama-server was holding ~13 GB. If a Scout job's transcriptions fail with "stopped after N min", quit Ollama and Run now again. Verify: the job's report lists "machine-transcript" sources.
 - **Gmail isn't signed in in JobPilot's Apply browser** (Randy retries in a few days, decided 2026-12-11). Nasih can't read replies, and Workday sites that confirm accounts by email stop for Randy.
-  - Why: Google refuses sign-in inside the automated Apply browser. In a normal Chrome on the same profile, the application account (answer bank `email`) got Google's "Couldn't sign you in … a device Google doesn't recognize" (2026-12-11 19:20 ET). brightwaveai@gmail.com did sign in there but is not the application address; Randy then signed out of all accounts, so the profile has no Google account now.
+  - Why: Google refuses sign-in inside the automated Apply browser. In a normal Chrome on the same profile, the application account (answer bank `email`) got Google's "Couldn't sign you in … a device Google doesn't recognize" (2026-12-11 19:20 ET). The BrightWave Google account did sign in there but is not the application address; Randy then signed out of all accounts, so the profile has no Google account now.
   - Steps: quit Autopilot's Chrome (only its pid: `pgrep -fl "user-data-dir=$HOME/.jobpilot/browser-profile"`, the one with `--disable-field-trial-config`), then open a normal Chrome on the same profile with the same keychain flags (without them Autopilot can't read the cookies): `open -na "Google Chrome" --args --user-data-dir="$HOME/.jobpilot/browser-profile" --use-mock-keychain --password-store=basic https://mail.google.com`. Randy signs in with the application address, waits for the inbox, quits with ⌘Q. Never change Autopilot's automation flags to get past Google.
-  - Fallback if Google keeps refusing: Randy forwards the application address to brightwaveai@gmail.com (Gmail settings, his own step) and signs brightwaveai into the profile; forwarded mail keeps the original sender.
+  - Fallback if Google keeps refusing: Randy forwards the application address to the BrightWave Google account (Gmail settings, his own step) and signs that account into the profile; forwarded mail keeps the original sender.
   - Verify: `curl -s -H 'x-agent-hub: 1' "http://127.0.0.1:3004/api/autopilot/inbox?q=newer_than:1d"` returns `"signedIn":true` and `account` names the application address. Note: the inbox route and the Workday verification step open `/mail/u/0/` (the first signed-in account).
 - **Codex usage limit until Dec 17, 8:50 AM.** Nura, Basira and Zayd start on Codex. Dispatched/scheduled runs fall back to Claude on the quota error; runs started by hand need "Run now → Claude". Nothing to do; verify after Dec 17 that runs start on Codex again.
 - (Resolved 2026-12-10 22:40 ET) JobPilot's checkout (`fix/applied-date-on-status-change`) was fast-forwarded to `main` (0 own commits; 3 new from main incl. the route; not pushed; its uncommitted `.claude/` edits and untracked HANDOFF.md untouched). JobPilot lint + 345 tests pass; started with `./start.sh` on 127.0.0.1:3004; `status` op → `{"ok":true}`, no header → 403.

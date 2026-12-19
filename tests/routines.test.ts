@@ -137,17 +137,17 @@ describe('routine runs', () => {
     db.companies[0] = { ...db.companies[0], career_url: 'https://boards.greenhouse.io/acme', industry: 'Software' };
     const m = await mods();
     const { agent, assignment } = await setup(m);
-    const jd = path.join(home, 'metro.txt');
-    await fsp.writeFile(jd, 'FULL METRO JD');
+    const jd = path.join(home, 'sample.txt');
+    await fsp.writeFile(jd, 'FULL SAMPLE JD');
     await m.upsertRoutine({ ...(await m.readRoutines()).routines[0], agentId: agent.id, assignmentId: assignment.id,
-      benchmarks: [{ label: 'Metro Elevator — AI Business Solutions Lead', file: jd, summary: 'short' }] } as Parameters<typeof m.upsertRoutine>[0]);
+      benchmarks: [{ label: 'Sample — AI Solutions Lead', file: jd, summary: 'short' }] } as Parameters<typeof m.upsertRoutine>[0]);
     await fsp.mkdir(path.join(m.routineDir('nura-jobpilot'), 'reference'), { recursive: true });
     await fsp.writeFile(path.join(m.routineDir('nura-jobpilot'), 'reference', 'search-notes.md'), 'Avoid banking.');
     const run = await m.runRoutine('nura-jobpilot');
     const ctx = run.routine!.contextDir;
     expect(await fsp.readFile(path.join(ctx, 'jobpilot-companies.tsv'), 'utf8')).toMatch(/Acme, Inc\.\thttps:\/\/boards\.greenhouse\.io\/acme\tSoftware/);
     expect(await fsp.readFile(path.join(ctx, 'reference-search-notes.md'), 'utf8')).toBe('Avoid banking.');
-    expect(await fsp.readFile(path.join(ctx, 'benchmark-metro.txt'), 'utf8')).toContain('FULL METRO JD');
+    expect(await fsp.readFile(path.join(ctx, 'benchmark-sample.txt'), 'utf8')).toContain('FULL SAMPLE JD');
     expect(run.text).toContain('jobpilot-companies.tsv');
     expect(run.text).toContain('reference-search-notes.md');
     await settle(m);
