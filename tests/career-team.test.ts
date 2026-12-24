@@ -66,6 +66,7 @@ function fakeAutopilot() {
       if (req.headers['x-agent-hub'] !== '1') return send(403, { ok: false, error: 'header' });
       if (b.op === 'apply') return send(200, { ok: true, data: { warnings: [], reports: b.ids.map((id: string) => ({ applicationId: id, title: 't', company: 'c', url: 'u', status: applyStatus[id] ?? 'ready', filled: 9, filledByAi: 1, needsYou: applyStatus[id] === 'needs-you' ? ['Upload a writing sample'] : [], unanswered: [] })) } });
       if (b.op === 'confirm') return send(200, { ok: true, data: { results: b.ids.map((id: string) => ({ applicationId: id, outcome: confirmed.has(id) ? 'submitted' : 'open', detail: confirmed.has(id) ? 'Application received' : 'No confirmation' })) } });
+      if (b.op === 'outcome') return send(200, { ok: true, data: { results: b.outcomes.map((x: { id: string; status: string }) => { const row = db.applications.find(a => a.id === x.id)!; const from = row.status; row.status = x.status; return { id: x.id, from, to: x.status, changed: true }; }) } });
       if (b.op === 'submit') return send(200, { ok: true, data: { results: b.ids.map((id: string) => ({ applicationId: id, outcome: 'submitted', detail: 'Thank you for applying' })) } });
       send(400, { ok: false, error: 'op' });
     });
@@ -244,20 +245,22 @@ describe('career team', () => {
     expect((await m.readApplied()).items[0].basira).toBe('seen');
 
     // Nasih: Gmail shows an interview request for one; another, applied 10 days ago with no reply, gets a follow-up draft
-    await m.withApplied(a => { a.items[0].appliedAt = old; a.items.push({ ...a.items[0], applicationId: 'old-1', companyId: 'c-acme', company: 'Acme', title: 'Data Analyst', followUp: {} }); });
-    gmail = { Acme: ['recruiter@acme.example · Next steps · Could you share times for a call? · Dec 11'] };
-    await say('Nasih', json({ updates: [{ applicationId: 'app-acme', signal: 'interview', evidence: 'Recruiter asked for times for a call' }, { applicationId: 'old-1', signal: 'no-reply' }],
-      drafts: [{ applicationId: 'old-1', title: 'To the hiring team, Acme: follow-up', body: 'Hello' }, { applicationId: 'app-acme', title: 'x', body: 'y' }] }));
+    await m.withApplied(a => { a.items[0].appliedAt = old; });
+    // sent by hand and never handed on: JobPilot is where Nasih finds it
+    db.applications.push({ id: 'quiet-1', user_id: USER, company_id: 'c-acme', job_title: 'Data Analyst', job_url: null, status: 'Applied', notes: null, source: null, date_found: null, applied_date: old });
+    db.applications.push({ id: 'saved-1', user_id: USER, company_id: 'c-acme', job_title: 'Not sent', job_url: null, status: 'Saved', notes: null, source: null, date_found: null, applied_date: old });
+    await say('Nasih', json({ updates: [{ applicationId: 'app-acme', signal: 'interview', stage: 'panel', evidence: 'Recruiter asked for times for a call' }, { applicationId: 'quiet-1', signal: 'no-reply' }],
+      drafts: [{ applicationId: 'quiet-1', title: 'To the hiring team, Acme: follow-up', body: 'Hello' }, { applicationId: 'app-acme', title: 'x', body: 'y' }] }));
     await m.runRoutine('nasih-followup');
     const nr = (await settle(m)).find(r => r.routine?.id === 'nasih-followup')!;
-    expect(nr.routine!.summary).toBe('1 reply need you · 1 follow-up draft');
-    expect(db.generated_artifacts.map(a => [a.kind, a.application_id, a.prompt_version])).toEqual([['follow_up_email', 'old-1', 'agent-hub:Nasih']]);
-    expect(db.timeline_entries.filter(t => /Reply seen/.test(String(t.title))).map(t => t.application_id)).toEqual(['app-acme']);
+    expect(nr.routine!.summary).toBe('1 new reply · 1 follow-up draft');
+    expect(db.generated_artifacts.map(a => [a.kind, a.application_id, a.prompt_version])).toEqual([['follow_up_email', 'quiet-1', 'agent-hub:Nasih']]);
+    expect(db.applications.find(a => a.id === 'app-acme')!.status).toBe('Panel Interview');
     const ctx = JSON.parse(await fsp.readFile(path.join(nr.routine!.contextDir, 'applications.json'), 'utf8'));
-    expect(ctx.find((x: { applicationId: string }) => x.applicationId === 'app-acme').gmail).toEqual(gmail.Acme);
+    expect(ctx.map((x: { applicationId: string }) => x.applicationId).sort()).toEqual(['app-acme', 'old-1', 'quiet-1']);
     const items = (await m.readApplied()).items;
-    expect(items.find(i => i.applicationId === 'app-acme')!.followUp).toMatchObject({ signal: 'interview', needsYou: 'Move it to Interviewing in JobPilot and reply.' });
-    expect(items.find(i => i.applicationId === 'old-1')!.followUp.draftedAt).toBeTruthy();
+    expect(items.find(i => i.applicationId === 'app-acme')!.followUp).toMatchObject({ signal: 'interview', needsYou: 'Reply or confirm the time.', recorded: 'Panel Interview' });
+    expect(items.find(i => i.applicationId === 'quiet-1')!.followUp.draftedAt).toBeTruthy();
     expect(new Set(methods)).toEqual(new Set(['GET', 'POST']));
   });
 

@@ -1,5 +1,8 @@
 # HANDOFF — Agent Hub
 
+## Where things stand (2026-12-24, v0.29.0): Nasih watches every sent application
+- `application-followup` syncs every sent, open JobPilot application, reads replies with Codex's Gmail connector and moves the job in JobPilot (op `outcome`, live there since JobPilot PR 17). Routine `nasih-followup` in the local store: providers `codex`, `maxChecks` 100, `mailbox` = the applications address (kept out of this repo).
+
 ## Where things stand (2026-12-17, v0.28.1): first full dawah run, channel registry fixed
 - **First end-to-end research round (2026-12-13):** Scout job `a79e0960` → `research/inbox/2026-12-13-scout-0498151e.json` (17 sources, 21 excerpts) → Fahim 26 insights, Munsif 28, Lisan 37 glossary terms → Naqib's dossier (17 findings) → Murshid's series of 9 lessons → Khatib drafted L1–L6, Mudabbir reviewed, Mutqin validated: **L1–L6 wait at `awaiting-scholar`**; L7–L9 not drafted yet. Outputs are uncommitted in the curriculum repo (pipeline data).
 - **Transcriber 0.26.1/0.27.1 verified live:** all 8 queued sermons finished; `youtube:pQkEIXzEVjU` (69 min) failed after 3 tries with 34 min saved.

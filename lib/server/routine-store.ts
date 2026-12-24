@@ -39,7 +39,7 @@ export type ApplyRoutine = Base & { kind: 'jobpilot-apply'; maxApply: number; da
 /** Fahd: outreach drafts saved to JobPilot (never sent). */
 export type OutreachRoutine = Base & { kind: 'outreach-drafts'; maxDrafts: number; lookbackDays: number };
 /** Nasih: watch applications that went out for replies; draft follow-ups (never sent). */
-export type FollowupRoutine = Base & { kind: 'application-followup'; firstFollowUpDays: number; maxDrafts: number; maxChecks: number };
+export type FollowupRoutine = Base & { kind: 'application-followup'; firstFollowUpDays: number; maxDrafts: number; maxChecks: number; /** The address applications use; kept in the store, never in this public repo. */ mailbox?: string };
 /** Rashid: read the team's state and dispatch today's work. */
 export type PlanRoutine = Base & { kind: 'orchestrator-plan'; maxTasks: number };
 /** Rahhal: the dawah curriculum's Scout — searches for Haitian sermons, Agent Hub opens and transcribes them, then he logs checked excerpts. */

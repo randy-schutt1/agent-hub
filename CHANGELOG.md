@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0 — 2026-12-24
+- **Nasih checks every application JobPilot shows as sent and still open.** He only watched `team/applied.json`, which only Zayd fills when a run submits or confirms a job, and that never happened, so all his runs (Dec 12 to 24) checked 0 applications. The list is now synced from JobPilot at the start of each run.
+- **He reads replies with Codex's Gmail connector** (the address applications use) instead of JobPilot's Apply browser, where Google refuses the sign-in. His routine must run on Codex with `maxChecks` 100 and `mailbox` set (in the local store, not in this repo).
+- **JobPilot is updated by itself**: an interview, a rejection or an offer moves the job there through JobPilot's local agent route (op `outcome`: forward only, evidence kept on the timeline). Needs JobPilot with that op.
+- Codex research runs now switch off connector tools that send, forward or delete.
+
 ## 0.28.2 — 2026-12-18
 - **Zayd's long runs no longer fail with "fetch failed".** Node's built-in fetch gives up after 5 minutes without an answer, and JobPilot's Autopilot only answers once every form in the run is filled. Agent Hub now makes that call with `node:http`, which only stops at its own 45-minute limit. Before, a 5-job run was recorded as failed while Autopilot kept filling the forms, so the shortlist never updated.
 
