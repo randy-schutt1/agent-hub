@@ -84,7 +84,12 @@ export function checkDrafts(json: unknown, o: { contacts: Set<string>; companies
 
 export const SIGNALS = ['no-reply', 'rejected', 'interview', 'assessment', 'offer', 'other'] as const;
 export type FollowSignal = typeof SIGNALS[number];
-export type FollowUpdate = { applicationId: string; signal: FollowSignal; evidence: string };
+export const INTERVIEW_STAGES = { recruiter: 'Recruiter Screen', 'hiring-manager': 'Hiring Manager Interview', panel: 'Panel Interview', final: 'Final Interview' } as const;
+export type InterviewStage = keyof typeof INTERVIEW_STAGES;
+/** The JobPilot status an employer's email supports, or null when it only needs Randy (an assessment, a question). */
+export const statusFor = (u: FollowUpdate): string | null =>
+  u.signal === 'rejected' ? 'Rejected' : u.signal === 'offer' ? 'Offer' : u.signal === 'interview' ? INTERVIEW_STAGES[u.stage ?? 'recruiter'] : null;
+export type FollowUpdate = { applicationId: string; signal: FollowSignal; evidence: string; stage?: InterviewStage };
 export type FollowDraft = { applicationId: string; title: string; body: string; contactId?: string };
 /**
  * Nasih's answer: a reply signal per application (only applications he was given; a signal other
@@ -95,7 +100,7 @@ export function checkFollowUps(json: unknown, o: { applied: Set<string>; due: Se
   const updates: FollowUpdate[] = [], drafts: FollowDraft[] = [], refused: { applicationId: string; reason: string }[] = [];
   for (const v of arr((json as { updates?: unknown })?.updates)) {
     const x = (v ?? {}) as Record<string, unknown>;
-    const u = { applicationId: str(x.applicationId, 80), signal: str(x.signal, 20) as FollowSignal, evidence: str(x.evidence, 400) };
+    const u = { applicationId: str(x.applicationId, 80), signal: str(x.signal, 20) as FollowSignal, evidence: str(x.evidence, 400), ...(str(x.stage, 20) in INTERVIEW_STAGES ? { stage: str(x.stage, 20) as InterviewStage } : {}) };
     if (!o.applied.has(u.applicationId)) { refused.push({ applicationId: u.applicationId || '(none)', reason: 'Not an application that went out.' }); continue; }
     if (!SIGNALS.includes(u.signal)) { refused.push({ applicationId: u.applicationId, reason: `Unknown signal “${u.signal}”.` }); continue; }
     if (u.signal !== 'no-reply' && !u.evidence) { refused.push({ applicationId: u.applicationId, reason: 'A reply needs evidence (what the email said).' }); continue; }

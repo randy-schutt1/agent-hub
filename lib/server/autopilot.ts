@@ -59,8 +59,8 @@ function postJson(url: string, body: unknown, ms: number): Promise<{ ok: boolean
   });
 }
 
-async function call<T>(op: 'apply' | 'submit' | 'status' | 'confirm', ids?: string[]): Promise<T> {
-  const r = await postJson(`${jobpilotLocal()}/api/agent/autopilot`, { op, ...(ids ? { ids } : {}) }, 45 * 60e3); // filling forms takes minutes per job
+async function call<T>(op: 'apply' | 'submit' | 'status' | 'confirm' | 'outcome', ids?: string[], extra: Record<string, unknown> = {}): Promise<T> {
+  const r = await postJson(`${jobpilotLocal()}/api/agent/autopilot`, { op, ...(ids ? { ids } : {}), ...extra }, 45 * 60e3); // filling forms takes minutes per job
   const text = r.text;
   let j: { ok?: boolean; data?: T; error?: string } = {};
   try { j = JSON.parse(text); } catch { /* not JSON */ }
@@ -74,6 +74,13 @@ export const autopilotSubmit = (ids: string[]) => call<{ results: SubmitResult[]
 export type ConfirmResult = { applicationId: string; outcome: 'submitted' | 'open' | 'no-tab' | string; detail: string };
 /** Jobs Randy finished by hand in a filled tab: JobPilot moves the confirmed ones to Applied. */
 export const autopilotConfirm = (ids: string[]) => call<{ results: ConfirmResult[] }>('confirm', ids);
+
+export type Outcome = { id: string; status: string; evidence: string };
+/** What employers' emails said: JobPilot moves sent, still-open jobs forward and keeps the evidence on the timeline. */
+export async function recordOutcomes(outcomes: Outcome[]) {
+  await ensureJobPilot();
+  return call<{ results: { id: string; from: string; to: string; changed: boolean }[] }>('outcome', undefined, { outcomes });
+}
 
 /**
  * Gmail search in JobPilot's Apply browser (read-only; that browser must be signed in to Gmail).

@@ -97,6 +97,8 @@ describe('the Scriptwriter routine', () => {
     const args = JSON.parse(await fsp.readFile(path.join(home, 'args.json'), 'utf8')) as string[];
     expect(args.slice(0, 2)).toEqual(['--search', 'exec']);
     expect(args).toContain('sandbox_mode="read-only"');
+    expect(args).toContain('apps._default.destructive_enabled=false');
+    expect(args).toContain('apps._default.open_world_enabled=false');
     const p = args[args.length - 1];
     expect(p).toContain('You are Khatib, the Scriptwriter');
     expect(p).toContain('1. Bondye se Youn (who-god-is)  ← this run'); // order 1 first, although listed second

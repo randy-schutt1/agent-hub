@@ -249,7 +249,9 @@ async function command(run: Run): Promise<{ cmd: string; args: string[]; env: No
   const last = path.join(OUT, run.id + '.last');
   // research: live web search (search + open page) and a read-only sandbox, whatever .env.local says
   const cmodel = run.model, csandbox = research ? 'read-only' : codexSandbox();
-  const opts = ['--json', '--skip-git-repo-check', '-o', last, ...(cmodel ? ['-m', cmodel] : []), ...(csandbox ? ['-c', `sandbox_mode="${csandbox}"`] : [])];
+  const opts = ['--json', '--skip-git-repo-check', '-o', last, ...(cmodel ? ['-m', cmodel] : []), ...(csandbox ? ['-c', `sandbox_mode="${csandbox}"`] : []),
+    // research also turns off connector tools that send, delete or reach outside (e.g. Gmail send, forward, delete)
+    ...(research ? ['-c', 'apps._default.destructive_enabled=false', '-c', 'apps._default.open_world_enabled=false'] : [])];
   return { cmd: bin('codex', 'AGENT_HUB_CODEX_BIN'), env: process.env,
     args: [...(research ? ['--search'] : []), ...(run.sessionId ? ['exec', 'resume', ...opts, run.sessionId, run.text] : ['exec', ...opts, run.text])] };
 }

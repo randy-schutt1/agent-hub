@@ -123,6 +123,20 @@ export async function recordsById(ids: string[]): Promise<{ id: string; status: 
   return request('GET', `applications?select=id,status,job_title,company_id&user_id=eq.${JOBPILOT_USER}&id=in.(${ids.map(encodeURIComponent).join(',')})`);
 }
 
+/** Sent and still open in JobPilot: what the follow-up agent watches. */
+export const OPEN_STATUSES = ['Applied', 'Followed Up', 'Recruiter Screen', 'Hiring Manager Interview', 'Panel Interview', 'Final Interview'];
+
+/** Every application JobPilot shows as sent and still open, whoever sent it. */
+export async function sentApplications(): Promise<{ id: string; company_id: string; company: string; job_title: string; job_url: string | null; status: string; applied_date: string | null }[]> {
+  const u = `user_id=eq.${JOBPILOT_USER}`;
+  const [apps, names] = await Promise.all([
+    all<{ id: string; company_id: string; job_title: string; job_url: string | null; status: string; applied_date: string | null }>(
+      `applications?select=id,company_id,job_title,job_url,status,applied_date&${u}&status=in.(${OPEN_STATUSES.map(s => encodeURIComponent(s.includes(' ') ? `"${s}"` : s)).join(',')})&order=id`),
+    companyNames(),
+  ]);
+  return apps.map(a => ({ ...a, company: names.get(a.company_id) ?? '' }));
+}
+
 /** A note on a record's timeline (e.g. "Shortlisted for applying by Basira"). Adds a line; changes nothing. */
 export async function addTimelineNote(applicationId: string, companyId: string | null, title: string, body: string) {
   await request('POST', 'timeline_entries', {
